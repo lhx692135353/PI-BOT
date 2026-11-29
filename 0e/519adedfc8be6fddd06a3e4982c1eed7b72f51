@@ -1,0 +1,19 @@
+server/tests/integration.test.ts
+  s_8c62e1362cc424::t_0c34a3af632213 296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e519adedfc8be6fddd06a3e4982c1eed7b72f51",
+  "prompts": {},
+  "sessions": {
+    "s_8c62e1362cc424": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8b2d5c55-5f21-4c91-8067-69a0ed77b9be",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
