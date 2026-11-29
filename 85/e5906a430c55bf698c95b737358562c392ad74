@@ -1,0 +1,19 @@
+desktop/apps/desktop/ui/timeline-cache.ts
+  s_70340281981c89::t_066d54d424808f 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85e5906a430c55bf698c95b737358562c392ad74",
+  "prompts": {},
+  "sessions": {
+    "s_70340281981c89": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "16309712-02cc-4be8-abd0-38c2bdf72b61",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
