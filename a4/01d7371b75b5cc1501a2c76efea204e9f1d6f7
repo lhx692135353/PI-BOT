@@ -1,0 +1,20 @@
+desktop/tests/message-contrast.test.ts
+  h_395c29b857facd 1-72
+ios/PiBot/Common/SelectableText.swift
+  h_395c29b857facd 23-25,47,54-55
+ios/PiBot/Common/Theme.swift
+  h_395c29b857facd 13-16
+ios/PiBot/Conversation/MessageRow.swift
+  h_395c29b857facd 31,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a401d7371b75b5cc1501a2c76efea204e9f1d6f7",
+  "prompts": {},
+  "humans": {
+    "h_395c29b857facd": {
+      "author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
