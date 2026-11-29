@@ -10,6 +10,10 @@ enum Palette {
     static var paper: Color { isIronMan ? hexColor("#0B0F17") : hexColor("#F6F4F1") }
     static var card: Color { isIronMan ? hexColor("#131A26") : Color.white }
     static var ink: Color { isIronMan ? hexColor("#EEF2F7") : hexColor("#1F1F23") }
+    // Ink becomes a light foreground in Iron Man; user bubbles use it as a surface.
+    static var userMessageBackground: Color { ink }
+    static var userMessageInk: Color { isIronMan ? paper : Color.white }
+    static var messageLink: Color { isIronMan ? good : accent }
     static var muted: Color { isIronMan ? hexColor("#93A1B5") : hexColor("#8A877F") }
     static var line: Color { isIronMan ? hexColor("#232E42") : hexColor("#E7E3DC") }
     static var good: Color { isIronMan ? hexColor("#75DDF1") : hexColor("#2FA36B") }

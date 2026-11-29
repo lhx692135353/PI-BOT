@@ -28,9 +28,9 @@ struct MessageRow: View {
     }
 
     private func bubble(_ text: String, user: Bool = false, markdown: Bool = true, fill: Color? = nil) -> some View {
-        SelectableText(text: text, markdown: markdown, color: user ? .white : UIColor(Palette.ink))
+        SelectableText(text: text, markdown: markdown, color: UIColor(user ? Palette.userMessageInk : Palette.ink))
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(fill ?? (user ? Palette.ink : Palette.card), in: RoundedRectangle(cornerRadius: 18))
+            .background(fill ?? (user ? Palette.userMessageBackground : Palette.card), in: RoundedRectangle(cornerRadius: 18))
             .frame(maxWidth: bubbleWidth, alignment: user ? .trailing : .leading)
     }
 
