@@ -55,7 +55,7 @@ export function clearTimelines(userId?: string) {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k?.startsWith(prefix) || (userId ? k === bPrefix : k?.startsWith(bPrefix))) localStorage.removeItem(k);
+      if (k && (k.startsWith(prefix) || (userId ? k === bPrefix : k.startsWith(bPrefix)))) localStorage.removeItem(k);
     }
   } catch { /* Storage may be unavailable; nothing to clear then. */ }
 }
