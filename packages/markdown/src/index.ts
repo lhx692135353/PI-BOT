@@ -38,7 +38,7 @@ export function renderMarkdown(source: string) {
   for(const image of document.querySelectorAll("img"))if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(image.getAttribute("src")??""))image.replaceWith(document.createTextNode(image.alt));
   return document.body.innerHTML;
 }
-export interface MarkdownHost { copy?(text:string):void|Promise<void>; openLink?(href:string):void; selection?(active:boolean):void }
+export interface MarkdownHost { copy?(text:string):void|Promise<void>; openLink?(href:string):void; previewImage?(src:string,alt:string):void; selection?(active:boolean):void }
 export function hasSelection(root:HTMLElement) {
   const selection=root.ownerDocument.getSelection();return !!selection && !selection.isCollapsed && !!selection.anchorNode && root.contains(selection.anchorNode);
 }
@@ -48,6 +48,12 @@ export function bindMarkdown(root:HTMLElement,host:MarkdownHost={}) {
     const target=event.target as Element;
     const button=target.closest(".pi-math-copy");
     if(button) { event.preventDefault();const text=button.closest<HTMLElement>("[data-tex]")?.dataset.tex??"";void (host.copy?host.copy(text):navigator.clipboard.writeText(text));return; }
+    const img=target.closest<HTMLImageElement>("img");
+    if(img&&/^data:image\/(png|jpeg|webp|gif);base64,/.test(img.getAttribute("src")??"")) {
+      event.preventDefault();
+      host.previewImage?.(img.getAttribute("src")!, img.alt || "图片");
+      return;
+    }
     const link=target.closest<HTMLAnchorElement>("a[href]");if(link&&host.openLink){event.preventDefault();host.openLink(link.getAttribute("href")!);}
   };
   const copy=(event:ClipboardEvent)=>{

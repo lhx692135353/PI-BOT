@@ -6,6 +6,7 @@ import { callerRun } from "./agents.js";
 import sharp from "sharp";
 import { ownBot } from "./bots.js";
 import { fail, type Row, type Tx } from "./db.js";
+import { recordFileMemory } from "./memory.js";
 import type { Route } from "./routes.js";
 
 export const artifactOut = (r: Row) => ({
@@ -59,7 +60,7 @@ export const reportRoutes: Route[] = [
         WHERE ma.message_id=$1 AND ma.artifact_id=$2 AND m.bot_id=$3 AND a.user_id=$4 AND m.visibility='public'`,
         [params.messageId, params.artifactId, params.botId, user.user_id]);
       if (!file) return fail(404, "图片附件不存在");
-      if (!["image/png", "image/jpeg", "image/webp"].includes(file.mime)) return fail(422, "附件不是支持的静态图片");
+      if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.mime)) return fail(422, "附件不是支持的静态图片");
       let bytes = Buffer.from(file.body), mime = String(file.mime);
       if (bytes.length > MAX_REPORT_BYTES) return fail(413, "图片附件过大");
       if (query.variant === "thumbnail") {
@@ -140,6 +141,25 @@ export const reportRoutes: Route[] = [
         `INSERT INTO message_artifacts(message_id,artifact_id) SELECT p.assistant_message_id,$2 FROM agent_tasks t JOIN bot_runs p ON p.run_id=t.parent_run_id WHERE t.child_run_id=$1 AND t.mode='wait' ON CONFLICT DO NOTHING`,
         [run.run_id, row.artifact_id],
       );
+      const day = new Date().toISOString().slice(0, 10);
+      await recordFileMemory(tx, run.bot_id, `artifact:${row.artifact_id}`, {
+        content: `${day} 生成并发布了报告《${row.title}》（${row.name}）${row.summary ? `：${String(row.summary).slice(0, 200)}` : ""}`,
+        attachments: [{
+          artifact_id: row.artifact_id,
+          name: String(row.name),
+          mime_type: String(row.mime ?? "text/markdown"),
+          type: "report",
+          description: String(row.title || row.summary || "").slice(0, 200) || undefined,
+          size: typeof row.size === "number" ? row.size : undefined,
+          status: "available",
+          source_message_id: run.assistant_message_id,
+          source_task_id: run.task_id ?? undefined,
+        }],
+        messageId: run.assistant_message_id,
+        taskId: run.task_id ?? undefined,
+        runId: run.run_id,
+        certainty: "explicit",
+      });
       await tx.notify({ user_id: user.user_id, bot_id: run.bot_id });
       return { artifact: artifactOut(row), summary: row.summary };
     },

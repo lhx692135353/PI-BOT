@@ -4937,6 +4937,113 @@
         }
       }
     },
+    "/admin/api/memory-embedding": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "记忆语义检索 Embedding 配置（不含密钥）",
+        "security": [
+          {
+            "UserBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "{ detail }"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "保存记忆语义检索 Embedding 配置；密钥留空则保持不变",
+        "security": [
+          {
+            "UserBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "base_url": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "model": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "dimensions": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 64,
+                        "maximum": 4096
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "api_key": {
+                    "type": "string",
+                    "maxLength": 8192
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "base_url",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "{ detail }"
+          }
+        }
+      }
+    },
+    "/admin/api/memory-embedding/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "测试已保存的 Embedding 服务连通性",
+        "security": [
+          {
+            "UserBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "{ detail }"
+          }
+        }
+      }
+    },
     "/admin/api/search/usage": {
       "get": {
         "tags": [

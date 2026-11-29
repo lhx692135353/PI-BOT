@@ -7,21 +7,33 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.pibot.android.data.API_JSON
 import dev.pibot.android.data.Message
 import dev.pibot.android.data.PiBotRepository
@@ -77,6 +89,8 @@ fun A2uiContent(message: Message, repository: PiBotRepository, disabled: Boolean
     val locked by rememberUpdatedState(disabled)
     val displayed by rememberUpdatedState(onDisplayed)
     var web by remember(message.id) { mutableStateOf<WebView?>(null) }
+    var previewBitmap by remember(message.id) { mutableStateOf<ImageBitmap?>(null) }
+    var previewDiagramSvg by remember(message.id) { mutableStateOf<String?>(null) }
     fun sendDocument(view: WebView) {
         val payload = buildJsonObject { put("document", latest.ui ?: JsonNull); put("disabled", JsonPrimitive(locked)) }
         view.evaluateJavascript("window.piBotUi?.receive(JSON.parse(${JSONObject.quote(payload.toString())}));", null)
@@ -127,13 +141,33 @@ fun A2uiContent(message: Message, repository: PiBotRepository, disabled: Boolean
                                 val ids = packet["ids"] as? kotlinx.serialization.json.JsonArray ?: return@launch
                                 displayed(ids.mapNotNull { it.jsonPrimitive.contentOrNull }.filter { id -> latest.attachments.any { it.id == id } }.toSet(), packet["remove"]?.jsonPrimitive?.contentOrNull == "true")
                             }
-                            "state", "action", "image", "open", "external" -> {
+                            "state", "action", "image", "open", "external", "previewImage", "previewDiagram" -> {
                                 val id = packet["id"]?.jsonPrimitive?.contentOrNull ?: return@launch
                                 val payload = packet["payload"] as? JsonObject ?: return@launch
                                 val result = runCatching {
                                     val type = packet["type"]?.jsonPrimitive?.contentOrNull
                                     if ((type == "state" || type == "action") && locked) throw IllegalStateException("请等待 Bot 完成当前任务后再操作")
                                     when (type) {
+                                        "previewImage" -> {
+                                            val artifactId = payload["id"]?.jsonPrimitive?.contentOrNull
+                                            val dataUrl = payload["dataUrl"]?.jsonPrimitive?.contentOrNull
+                                            if (artifactId != null) {
+                                                require(latest.attachments.any { it.id == artifactId }) { "附件不属于当前消息" }
+                                                val img = repository.artifactImage(latest.botId, latest.id, artifactId, "original")
+                                                previewBitmap = decodeDataUrlBitmap("data:${img.mimeType};base64,${img.data}")
+                                            } else if (dataUrl != null && dataUrl.startsWith("data:image/")) {
+                                                previewBitmap = decodeDataUrlBitmap(dataUrl)
+                                            } else {
+                                                error("图片无效")
+                                            }
+                                            JsonNull
+                                        }
+                                        "previewDiagram" -> {
+                                            val svgDataUrl = payload["svgDataUrl"]?.jsonPrimitive?.contentOrNull ?: error("流程图无效")
+                                            require(svgDataUrl.startsWith("data:image/svg+xml;")) { "流程图无效" }
+                                            previewDiagramSvg = svgDataUrl
+                                            JsonNull
+                                        }
                                         "image", "open" -> {
                                             val artifactId = payload["id"]?.jsonPrimitive?.contentOrNull ?: error("图片无效")
                                             require(latest.attachments.any { it.id == artifactId }) { "附件不属于当前消息" }
@@ -174,4 +208,38 @@ fun A2uiContent(message: Message, repository: PiBotRepository, disabled: Boolean
             if (ready) sendDocument(view)
         },
     )
+    previewBitmap?.let { bmp ->
+        FullscreenImageDialog(bitmap = bmp, contentDescription = "图片预览", onDismiss = { previewBitmap = null })
+    }
+    previewDiagramSvg?.let { svg ->
+        Dialog(
+            onDismissRequest = { previewDiagramSvg = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            settings.builtInZoomControls = true
+                            settings.displayZoomControls = false
+                            settings.setSupportZoom(true)
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            settings.javaScriptEnabled = false
+                            val html = "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=5,user-scalable=yes\"><style>html,body{margin:0;padding:16px;background:#0d1117;min-height:100vh;display:flex;align-items:center;justify-content:center;box-sizing:border-box;}img{max-width:100%;height:auto;}</style></head><body><img src=\"$svg\" alt=\"流程图\"/></body></html>"
+                            loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                        }
+                    },
+                )
+                TextButton(
+                    onClick = { previewDiagramSvg = null },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+                ) {
+                    Text("关闭", color = Color.White)
+                }
+            }
+        }
+    }
 }

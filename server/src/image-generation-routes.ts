@@ -8,6 +8,7 @@ import { annotateImage, annotateImageBody, cropImage, cropImageBody, orientedIma
 import { resolveImageSource } from "./image-source.js";
 import { compressModelImage } from "../../packages/agent/src/model-images.js";
 import { artifactOut } from "./reports.js";
+import { recordFileMemory } from "./memory.js";
 import type { Context, Route } from "./routes.js";
 import { Vault } from "./security.js";
 
@@ -101,6 +102,26 @@ async function perform(c: Context, operation: Operation, body: any) {
         SELECT p.assistant_message_id,$2 FROM agent_tasks t JOIN bot_runs p ON p.run_id=t.parent_run_id
         WHERE t.child_run_id=$1 AND t.mode='wait' ON CONFLICT DO NOTHING`, [run.run_id, id]);
       await tx.rows("UPDATE image_generation_jobs SET status='completed',artifact_id=$3 WHERE run_id=$1 AND call_id=$2", [run.run_id, body.request_id, id]);
+      const day = new Date().toISOString().slice(0, 10);
+      const opLabel = operation === "generate" ? "生成" : operation === "edit" ? "编辑" : operation === "crop" ? "裁剪" : "标注";
+      await recordFileMemory(tx, run.bot_id, `artifact:${id}`, {
+        content: `${day} ${opLabel}了图片《${title}》（${row.name}）`,
+        attachments: [{
+          artifact_id: id,
+          name: String(row.name),
+          mime_type: String(row.mime),
+          type: "image",
+          description: title.slice(0, 200),
+          size: image.bytes.length,
+          status: "available",
+          source_message_id: run.assistant_message_id,
+          source_task_id: run.task_id ?? undefined,
+        }],
+        messageId: run.assistant_message_id,
+        taskId: run.task_id ?? undefined,
+        runId: run.run_id,
+        certainty: "explicit",
+      });
       await tx.notify({ user_id: user.user_id, bot_id: run.bot_id });
       return { artifact: artifactOut(row), model: reserved.model };
     });

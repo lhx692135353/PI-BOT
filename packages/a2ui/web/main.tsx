@@ -61,7 +61,16 @@ window.piBotUi = {
     else p.resolve(v.result);
   },
 };
-const media = { copy:(text:string)=>request('copy',{text}).then(()=>{}), image: (id:string,variant:'thumbnail'|'original'='thumbnail')=>request('image',{id,variant}), open:(id:string)=>request('open',{id}), preview:(id:string)=>request('open',{id}), openExternal:(url:string)=>request('external',{url}), displayed:(ids:string[],remove=false)=>post({type:'displayed',ids,remove}) };
+const media = {
+  copy: (text: string) => request("copy", { text }).then(() => {}),
+  image: (id: string, variant: "thumbnail" | "original" = "thumbnail") => request("image", { id, variant }),
+  open: (id: string) => request("open", { id }),
+  preview: (id: string) => request("previewImage", { id }),
+  previewDataUrl: (src: string, title?: string) => request("previewImage", { dataUrl: src, title }),
+  previewDiagram: (svgDataUrl: string, title?: string) => request("previewDiagram", { svgDataUrl, title }),
+  openExternal: (url: string) => request("external", { url }),
+  displayed: (ids: string[], remove = false) => post({ type: "displayed", ids, remove }),
+};
 function App() {
   const [value, setValue] = useState<{
     document?: UiDocument;
@@ -81,7 +90,7 @@ function App() {
   return error ? (
     <p role="alert">{error}</p>
   ) : value?.markdown ? (
-    <div style={{fontSize:value.markdown.fontSize,color:value.markdown.color}}><Markdown source={value.markdown.source} host={{copy:media.copy,openLink:url=>{void media.openExternal(url);},selection:active=>post({type:"selection",active})}}/></div>
+    <div style={{fontSize:value.markdown.fontSize,color:value.markdown.color}}><Markdown source={value.markdown.source} host={{copy:media.copy,openLink:url=>{void media.openExternal(url);},previewImage:(src,alt)=>{void media.previewDataUrl(src,alt);},selection:active=>post({type:"selection",active})}}/></div>
   ) : value?.document ? (
     <UiView
       document={value.document}

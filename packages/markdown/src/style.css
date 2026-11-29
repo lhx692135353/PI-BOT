@@ -15,3 +15,7 @@
 .pi-math:hover>.pi-math-copy,.pi-math:focus-within>.pi-math-copy{opacity:1;}
 @media(hover:none){.pi-math{padding-inline-end:0}.pi-math-copy{position:static;opacity:1;margin-left:4px;vertical-align:super;}}
 .pi-math-error{font:inherit;white-space:pre-wrap;}
+.pi-markdown img{max-width:100%;height:auto;border-radius:10px;cursor:zoom-in;}
+.pi-markdown-lightbox{position:fixed;inset:0;z-index:10000;background:rgba(13,17,23,.92);display:flex;align-items:center;justify-content:center;padding:32px;cursor:zoom-out;}
+.pi-markdown-lightbox img{max-width:100%;max-height:100%;object-fit:contain;cursor:default;}
+.pi-markdown-lightbox>button{position:absolute;right:20px;top:16px;background:transparent;color:white;border:0;font-size:30px;cursor:pointer;}

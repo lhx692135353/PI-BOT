@@ -61,6 +61,7 @@
 .pi-generative-ui [data-aui="table"] td{font-size:12px;}
 .pi-generative-ui [data-aui="tabs"] [role="tab"]{font-size:12px;}
 .pi-generative-ui [data-aui="diagram"]{margin:0;overflow:auto;}
+.pi-diagram-preview{display:block;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in;border-radius:10px;}
 .pi-generative-ui [data-aui="diagram"] img{display:block;width:100%;max-height:260px;object-fit:contain;}
 .pi-generative-ui [data-aui="diagram"] figcaption{font-size:11px;text-align:center;color:var(--aui-muted);margin-top:8px;}
 .pi-geo-map{height:220px;border-radius:12px;isolation:isolate;border:1px solid var(--border,#e5e7eb);}
@@ -83,6 +84,11 @@
 .pi-image-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(13,17,23,.92);display:flex;align-items:center;justify-content:center;padding:32px;cursor:zoom-out;}
 .pi-image-backdrop img{max-width:100%;max-height:100%;object-fit:contain;}
 .pi-image-backdrop>button{position:absolute;right:20px;top:16px;background:transparent;color:white;border:0;font-size:30px;cursor:pointer;}
+.pi-diagram-backdrop{flex-direction:column;gap:12px;}
+.pi-diagram-toolbar{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;z-index:1;}
+.pi-diagram-toolbar button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:6px;padding:3px 9px;cursor:pointer;font-size:13px;}
+.pi-diagram-stage{max-width:94vw;max-height:84vh;overflow:auto;display:flex;align-items:center;justify-content:center;padding:12px;border-radius:12px;background:#1b1e24;cursor:default;}
+.pi-diagram-stage img{max-width:none;max-height:none;transition:transform .12s ease;}
 @media(pointer:coarse){.pi-generative-ui input,.pi-generative-ui textarea,.pi-generative-ui select{font-size:16px;}}
 @media(max-width:480px){.pi-generative-ui [data-aui="card"]{padding:18px;gap:16px;border-radius:14px;}.pi-generative-ui [data-aui="fact-value"]{font-size:24px;}.pi-image-backdrop{padding:16px;}}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .pi-a2ui.pi-generative-ui{--overlay:#1c2028;--input-bg:#242933;--ink:#edf0f5;--line:#343a45;--accent:#edf0f5;--accent-ink:#171b22;--muted:#9da7b7;}}

@@ -434,29 +434,32 @@ private fun MessageItem(message: Message, onOpenBot: (String) -> Unit, repositor
                     }
                     Spacer(Modifier.height(6.dp))
                 }
-                message.attachments.filter { message.ui == null || it.id !in displayedImages }.forEach { file ->
-                    androidx.compose.material3.OutlinedCard(
-                        onClick = {
-                            scope.launch {
-                                runCatching {
-                                    val url = repository.reportOpen(file.id)
-                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                                }.onFailure { artifactError = errorText(it) }
+                val attachmentList = message.attachments.filter { message.ui == null || it.id !in displayedImages }
+                if (user) {
+                    attachmentList.forEach { file ->
+                        androidx.compose.material3.OutlinedCard(
+                            onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val url = repository.reportOpen(file.id)
+                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                                    }.onFailure { artifactError = errorText(it) }
+                                }
+                            },
+                            modifier = Modifier.widthIn(max = bubbleWidth),
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                if (file.mime in listOf("image/png", "image/jpeg", "image/webp", "image/gif")) {
+                                    ChatPicture(artifactId = file.id, botId = message.botId, messageId = message.id, repository = repository)
+                                }
+                                Text(file.title,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text("${file.name.substringAfterLast('.').uppercase()} · ${file.size / 1024 + 1} KB · 打开文件 ›",color=Muted)
                             }
-                        },
-                        modifier = Modifier.widthIn(max = bubbleWidth),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            if (file.mime in listOf("image/png", "image/jpeg", "image/webp")) {
-                                ChatPicture(artifactId = file.id, botId = message.botId, messageId = message.id, repository = repository)
-                            }
-                            Text(file.title,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                            Text("${file.name.substringAfterLast('.').uppercase()} · ${file.size / 1024 + 1} KB · 打开文件 ›",color=Muted)
                         }
+                        Spacer(Modifier.height(6.dp))
                     }
-                    Spacer(Modifier.height(6.dp))
+                    artifactError?.let { Text(it,color=Danger) }
                 }
-                artifactError?.let { Text(it,color=Danger) }
                 if (message.images.isNotEmpty()) {
                     Column(Modifier.widthIn(max = bubbleWidth), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (image in message.images) androidx.compose.runtime.key(image.id) {
@@ -474,6 +477,32 @@ private fun MessageItem(message: Message, onOpenBot: (String) -> Unit, repositor
                         message.status == "running" -> Box(bubble) { Text("…", color = Muted) }
                         message.status == "cancelled" -> Box(bubble) { Text("已停止", color = Muted) }
                     }
+                }
+                if (!user && attachmentList.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    attachmentList.forEach { file ->
+                        androidx.compose.material3.OutlinedCard(
+                            onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val url = repository.reportOpen(file.id)
+                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                                    }.onFailure { artifactError = errorText(it) }
+                                }
+                            },
+                            modifier = Modifier.widthIn(max = bubbleWidth),
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                if (file.mime in listOf("image/png", "image/jpeg", "image/webp", "image/gif")) {
+                                    ChatPicture(artifactId = file.id, botId = message.botId, messageId = message.id, repository = repository)
+                                }
+                                Text(file.title,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text("${file.name.substringAfterLast('.').uppercase()} · ${file.size / 1024 + 1} KB · 打开文件 ›",color=Muted)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    artifactError?.let { Text(it,color=Danger) }
                 }
                 if (!user && message.ui != null) {
                     Spacer(Modifier.height(8.dp))

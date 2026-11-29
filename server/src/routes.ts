@@ -58,7 +58,8 @@ import { manageSkill, skillRequest } from "./skills.js";
 
 import { goalRequest, goalFinishRequest, listGoals, manageGoals, saveGoalDecision, recordAutomationEffect } from "./automations.js";
 import {saveUiState,submitUiAction} from "./ui.js";
-import { manageMemory, memoryRequest, searchHistory, directory, checkpoint, checkpointSchema, resumeTask } from "./memory.js";
+import { manageMemory, memoryRequest, searchMemoriesHybrid, searchHistory, directory, checkpoint, checkpointSchema, resumeTask, recordFileMemory, classifyAttachmentType, type MemoryAttachment } from "./memory.js";
+import { embeddingConfig, embeddingConfigBody, saveEmbeddingConfig, testEmbeddingConfig } from "./memory-embeddings.js";
 
 export type Auth = "none" | "user" | "admin" | "device" | "actor" | "llm";
 export interface Context {
@@ -239,8 +240,10 @@ export const routes: Route[] = [
     handler:async({tx,s,hub,user,llm,body})=>manageGoals(tx,user.user_id,llm!,body,undefined,s,hub) },
   { method:"POST",path:"/agent/automations/finish",auth:"llm",tag:"agents",summary:"提交目标检查结果",internal:true,body:goalFinishRequest,
     handler:async({tx,user,llm,body})=>saveGoalDecision(tx,user.user_id,llm!,body) },
-  {method:"POST",path:"/agent/memory",auth:"llm",tag:"memory",summary:"当前 Bot 的私有记忆",internal:true,body:memoryRequest,
-    handler:async({tx,user,llm,body})=>manageMemory(tx,user.user_id,llm!,body)},
+  {method:"POST",path:"/agent/memory",auth:"llm",tag:"memory",summary:"当前 Bot 的私有记忆",internal:true,tx:false,body:memoryRequest,
+    handler:async({db,s,user,llm,body})=>body.action==="search"
+      ? searchMemoriesHybrid(db,s,user.user_id,llm!,body)
+      : db.tx(tx=>manageMemory(tx,user.user_id,llm!,body))},
   {method:"POST",path:"/agent/history/search",auth:"llm",tag:"memory",summary:"检索当前 Bot 历史",internal:true,
     body:z.object({run_id:uuid,query:z.string().max(200)}).strict(),handler:async({tx,user,llm,body})=>searchHistory(tx,user.user_id,llm!,body.run_id,body.query)},
   {
@@ -629,7 +632,48 @@ export const routes: Route[] = [
       const messageBot = await tx.get("bots",params.id);
       if (isCliRuntime(messageBot.runtime) && !hub.device(user.user_id,messageBot.cli_device_id)) fail(409,"指定 CLI 电脑已离线，本次操作未执行；请连接该电脑，或选择其他智能体");
       const { run, created } = await postMessage(tx, user.user_id, params.id, body.text, body.request_id, null, body.images, {client:device?"desktop":body.client??"legacy",deviceId:device?.device_id??body.source_device_id});
-      if(created)for(const id of body.document_ids){const file=await readableDocument(tx,user.user_id,params.id,id);await tx.rows('INSERT INTO message_artifacts(message_id,artifact_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[run.user_message_id,file.artifact_id]);}
+      const recordedAttachments: MemoryAttachment[] = [];
+      if(created){
+        for(const id of body.document_ids){
+          const file=await readableDocument(tx,user.user_id,params.id,id);
+          await tx.rows('INSERT INTO message_artifacts(message_id,artifact_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[run.user_message_id,file.artifact_id]);
+          recordedAttachments.push({
+            artifact_id: file.artifact_id,
+            name: String(file.name),
+            mime_type: String(file.mime ?? "application/octet-stream"),
+            type: classifyAttachmentType(String(file.mime ?? ""), String(file.name), "document"),
+            size: typeof file.size === "number" ? file.size : undefined,
+            status: "available",
+            source_message_id: run.user_message_id,
+          });
+        }
+        const savedUserMsg = body.images.length ? await tx.get("bot_messages", run.user_message_id) : null;
+        for (const img of (savedUserMsg?.images ?? []) as Array<ChatImage & { id: string }>) {
+          recordedAttachments.push({
+            message_image_id: img.id,
+            name: String(img.name || "用户图片"),
+            mime_type: String(img.mime_type || "image/png"),
+            type: "image",
+            status: "available",
+            source_message_id: run.user_message_id,
+          });
+        }
+        if (recordedAttachments.length) {
+          const day = new Date().toISOString().slice(0, 10);
+          const names = recordedAttachments.map((a) => a.name).join("、");
+          const snippet = body.text.trim().replace(/\s+/g, " ").slice(0, 180);
+          const summary = snippet
+            ? `${day} 用户发送了 ${recordedAttachments.length} 个文件/图片（${names}），并提到：${snippet}`
+            : `${day} 用户发送了 ${recordedAttachments.length} 个文件/图片（${names}）`;
+          await recordFileMemory(tx, params.id, `msg:${run.user_message_id}`, {
+            content: summary,
+            attachments: recordedAttachments,
+            messageId: run.user_message_id,
+            runId: run.run_id,
+            certainty: "explicit",
+          });
+        }
+      }
       if (created && run.executor === "device") after(() => dispatchDevice(db, s, hub, run.run_id));
       const messages = await tx.rows("SELECT * FROM bot_messages WHERE message_id = ANY($1) ORDER BY seq", [[run.user_message_id, run.assistant_message_id]]);
         const attachments = await messageAttachments(tx, messages.map(m=>m.message_id));
@@ -922,6 +966,19 @@ export const routes: Route[] = [
       const gateway = (await db.tx((tx) => composioGateway(tx, s, false))) ?? fail(409, "先保存连接器地址和密钥");
       return composioResult(gateway.probe());
     },
+  },
+  {
+    method: "GET", path: "/admin/api/memory-embedding", auth: "admin", tag: "admin", summary: "记忆语义检索 Embedding 配置（不含密钥）",
+    handler: async ({ tx }) => embeddingConfig(tx),
+  },
+  {
+    method: "PUT", path: "/admin/api/memory-embedding", auth: "admin", tag: "admin", summary: "保存记忆语义检索 Embedding 配置；密钥留空则保持不变",
+    body: embeddingConfigBody,
+    handler: async ({ tx, s, body }) => saveEmbeddingConfig(tx, s, body),
+  },
+  {
+    method: "POST", path: "/admin/api/memory-embedding/test", auth: "admin", tag: "admin", summary: "测试已保存的 Embedding 服务连通性", tx: false,
+    handler: async ({ db, s }) => testEmbeddingConfig(db, s),
   },
   {
     method: "GET", path: "/admin/api/search/usage", auth: "admin", tag: "admin", summary: "Tavily 搜索剩余额度",

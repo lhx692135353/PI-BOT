@@ -110,7 +110,7 @@ function ReportFiles({ message, hidden = new Set<string>(), media }: { message: 
   const [error,setError]=useState('');
   const [opening,setOpening]=useState<string|null>(null);
   if(!message.attachments?.length)return null;
-  return <div className="report-files">{message.attachments.filter(file=>!hidden.has(file.id)).map(file=>['image/png','image/jpeg','image/webp'].includes(file.mime)?<ArtifactImage key={file.id} id={file.id} alt={file.title} host={media??fallback}/>:<button type="button" className="report-file" key={file.id} disabled={opening===file.id} onClick={()=>{setError('');setOpening(file.id);void call<{url:string}>('reportOpen',{id:file.id}).then(r=>bridge.openExternal(r.url)).catch(e=>setError(errorText(e))).finally(()=>setOpening(null));}}>
+  return <div className="report-files">{message.attachments.filter(file=>!hidden.has(file.id)).map(file=>['image/png','image/jpeg','image/webp','image/gif'].includes(file.mime)?<ArtifactImage key={file.id} id={file.id} alt={file.title} host={media??fallback}/>:<button type="button" className="report-file" key={file.id} disabled={opening===file.id} onClick={()=>{setError('');setOpening(file.id);void call<{url:string}>('reportOpen',{id:file.id}).then(r=>bridge.openExternal(r.url)).catch(e=>setError(errorText(e))).finally(()=>setOpening(null));}}>
     <span className="report-file-icon" aria-hidden="true">▤</span><span className="report-file-info"><strong>{file.title}</strong><span>{file.name.split('.').at(-1)?.toUpperCase()} · {file.size<1024 ? `${file.size} B` : `${(file.size/1024).toFixed(1)} KB`} · {time(file.created_at)}</span></span><span className="report-file-action">{opening===file.id?'打开中…':'打开文件 ›'}</span>
   </button>)}{error&&<p role="alert" className="error">{error}</p>}</div>;
 }
