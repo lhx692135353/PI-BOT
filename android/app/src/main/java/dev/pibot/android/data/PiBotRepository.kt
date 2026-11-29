@@ -7,9 +7,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.intOrNull
 
+import dev.pibot.android.domain.PENDING_MESSAGE_PREFIX
 import dev.pibot.android.domain.ServerUrl
 import dev.pibot.android.domain.Timeline
 import dev.pibot.android.domain.parseServerUrl
+import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,13 +96,23 @@ class PiBotRepository(
     private val savedTimelines = ConcurrentHashMap<String, Timeline>()
 
     init {
-        if (timelineStore != null) scope.launch {
-            _timelines.debounce(1000).collect { all ->
-                val userId = _session.value?.user?.id ?: return@collect
-                for ((botId, timeline) in all) {
-                    if (savedTimelines[botId] === timeline || timeline.messages.isEmpty()) continue
-                    withContext(io) { timelineStore.write(userId, botId, timeline) }
-                    savedTimelines[botId] = timeline
+        if (timelineStore != null) {
+            _session.value?.user?.id?.let { userId ->
+                scope.launch {
+                    val cached = withContext(io) { timelineStore.readBots(userId) }
+                    if (!cached.isNullOrEmpty() && _session.value?.user?.id == userId) {
+                        _bots.update { current -> current ?: conversationOrder(cached) }
+                    }
+                }
+            }
+            scope.launch {
+                _timelines.debounce(1000).collect { all ->
+                    val userId = _session.value?.user?.id ?: return@collect
+                    for ((botId, timeline) in all) {
+                        if (savedTimelines[botId] === timeline || timeline.messages.isEmpty()) continue
+                        withContext(io) { timelineStore.write(userId, botId, timeline) }
+                        savedTimelines[botId] = timeline
+                    }
                 }
             }
         }
@@ -213,6 +225,7 @@ class PiBotRepository(
         val originalSession = _session.value
         val list = authed { u, t -> api.bots(u, t) }
         if (_session.value != originalSession || botListRequest.get() != request) return
+        var latestBots: List<Bot> = emptyList()
         _bots.update { previous ->
             val current = previous.orEmpty().associateBy { it.id }
             val incoming = list.bots.map { bot ->
@@ -220,7 +233,12 @@ class PiBotRepository(
                 if (counter.get() > version) current[bot.id] ?: bot
                 else { counter.updateAndGet { maxOf(it, version) }; bot }
             }
-            conversationOrder(incoming + previous.orEmpty().filter { old -> incoming.none { it.id == old.id } && (botRefreshVersions[old.id]?.get() ?: 0) > version })
+            conversationOrder(incoming + previous.orEmpty().filter { old -> incoming.none { it.id == old.id } && (botRefreshVersions[old.id]?.get() ?: 0) > version }).also { latestBots = it }
+        }
+        val userId = originalSession?.user?.id
+        if (userId != null && timelineStore != null && latestBots.isNotEmpty()) {
+            val snapshot = latestBots
+            scope.launch(io) { timelineStore.writeBots(userId, snapshot) }
         }
         _computer.value = list.computer
         _devices.value = list.devices.distinctBy { it.id }
@@ -359,10 +377,26 @@ class PiBotRepository(
         authed { u, t -> api.taskConversation(u, t, botId, taskId, after) }
 
     suspend fun send(botId: String, text: String, requestId: String = UUID.randomUUID().toString(), images: List<ChatImage> = emptyList(), documentIds: List<String> = emptyList()): Run {
-        val result = authed { u, t -> api.send(u, t, botId, text, requestId, images, documentIds) }
-        _timelines.update { all -> all + (botId to (all[botId] ?: Timeline()).merge(result.messages)) }
-        _bots.update { list -> list?.map { if (it.id == botId) it.copy(latestRun = result.run) else it } }
-        return result.run
+        val nowIso = Instant.now().toString()
+        val maxSeq = _timelines.value[botId]?.messages?.maxOfOrNull { it.seq } ?: 0
+        val pendingUserId = "${PENDING_MESSAGE_PREFIX}u:$requestId"
+        val pendingAssistantId = "${PENDING_MESSAGE_PREFIX}a:$requestId"
+        val displayText = text.ifBlank {
+            if (images.isNotEmpty()) "[图片 ×${images.size}]" else "[文件 ×${documentIds.size}]"
+        }
+        val pendingUser = Message(id = pendingUserId, botId = botId, seq = maxSeq + 1_000_000, role = "user", content = displayText, status = "completed", createdAt = nowIso)
+        val pendingAssistant = Message(id = pendingAssistantId, botId = botId, seq = maxSeq + 1_000_001, role = "assistant", content = "", status = "running", createdAt = nowIso)
+        val pendingIds = setOf(pendingUserId, pendingAssistantId)
+        _timelines.update { all -> all + (botId to (all[botId] ?: Timeline()).appendOptimistic(listOf(pendingUser, pendingAssistant))) }
+        return try {
+            val result = authed { u, t -> api.send(u, t, botId, text, requestId, images, documentIds) }
+            _timelines.update { all -> all + (botId to (all[botId] ?: Timeline()).settleOptimistic(pendingIds, result.messages)) }
+            _bots.update { list -> list?.map { if (it.id == botId) it.copy(latestRun = result.run) else it } }
+            result.run
+        } catch (e: Throwable) {
+            _timelines.update { all -> all + (botId to (all[botId] ?: Timeline()).settleOptimistic(pendingIds)) }
+            throw e
+        }
     }
 
     suspend fun documentCapabilities(): JsonObject = authed { u,t -> api.documentCapabilities(u,t) }
@@ -514,7 +548,12 @@ class PiBotRepository(
                 // Idle caches can miss the event that starts a task on another computer.
                 runCatching {
                     refreshBots()
-                    for ((id, timeline) in _timelines.value) if (timeline.loaded) loadTail(id)
+                    val active = visibleBotId
+                    if (active != null) {
+                        if (_timelines.value[active]?.loaded == true) loadTail(active)
+                    } else {
+                        for ((id, timeline) in _timelines.value) if (timeline.loaded) loadTail(id)
+                    }
                 }
             }
         }

@@ -64,6 +64,8 @@ public final class AppStore {
     @ObservationIgnored private let timelineStore: TimelineStore?
     @ObservationIgnored private var savedTimelines: [String: Timeline] = [:]
     @ObservationIgnored private var persistTask: Task<Void, Never>?
+    /// Bot currently open on screen; background polling scopes tail refreshes to this bot.
+    @ObservationIgnored public var activeBotId: String?
 
     public init(api: PiBotAPI = PiBotAPI(), storage: SessionStorage = KeychainSessionStore(), socketSession: URLSession? = nil, timelineStore: TimelineStore? = nil) {
         self.api = api
@@ -75,6 +77,9 @@ public final class AppStore {
             self.socketSession = URLSession(configuration: config)
         }
         session = storage.load()
+        if let userId = session?.user.id, let cached = timelineStore?.readBots(userId: userId), !cached.isEmpty {
+            bots = conversationOrder(cached)
+        }
     }
 
     public func lastServerUrl() -> String? { storage.lastServerUrl() }
@@ -174,7 +179,11 @@ public final class AppStore {
             return bot
         }
         let ids = Set(incoming.map(\.id))
-        bots = conversationOrder(incoming + previous.filter { !ids.contains($0.id) && (botRefreshVersions[$0.id] ?? 0) > version })
+        let ordered = conversationOrder(incoming + previous.filter { !ids.contains($0.id) && (botRefreshVersions[$0.id] ?? 0) > version })
+        bots = ordered
+        if let userId = session?.user.id, let store = timelineStore, !ordered.isEmpty {
+            Task.detached(priority: .utility) { store.writeBots(userId: userId, bots: ordered) }
+        }
         computer = list.computer
         devices = list.devices
         cloudComputer = list.cloudComputer
@@ -278,10 +287,26 @@ public final class AppStore {
 
     @discardableResult
     public func send(botId: String, text: String, requestId: String = UUID().uuidString.lowercased(), images: [ChatImage] = [], documentIds: [String] = []) async throws -> Run {
-        let result = try await authed { try await self.api.send($0, token: $1, botId: botId, text: text, requestId: requestId, images: images, documentIds: documentIds) }
-        timelines[botId] = timeline(botId).merge(result.messages)
-        setLatestRun(botId, result.run)
-        return result.run
+        let nowIso = ISO8601DateFormatter().string(from: Date())
+        let maxSeq = timeline(botId).messages.map(\.seq).max() ?? 0
+        let pendingUserId = "\(pendingMessagePrefix)u:\(requestId)"
+        let pendingAssistantId = "\(pendingMessagePrefix)a:\(requestId)"
+        let displayText = text.isEmpty
+            ? (!images.isEmpty ? "[图片 ×\(images.count)]" : "[文件 ×\(documentIds.count)]")
+            : text
+        let pendingUser = Message(id: pendingUserId, botId: botId, seq: maxSeq + 1_000_000, role: "user", content: displayText, status: "completed", createdAt: nowIso)
+        let pendingAssistant = Message(id: pendingAssistantId, botId: botId, seq: maxSeq + 1_000_001, role: "assistant", content: "", status: "running", createdAt: nowIso)
+        let pendingIds: Set<String> = [pendingUserId, pendingAssistantId]
+        timelines[botId] = timeline(botId).appendOptimistic([pendingUser, pendingAssistant])
+        do {
+            let result = try await authed { try await self.api.send($0, token: $1, botId: botId, text: text, requestId: requestId, images: images, documentIds: documentIds) }
+            timelines[botId] = timeline(botId).settleOptimistic(removing: pendingIds, confirmed: result.messages)
+            setLatestRun(botId, result.run)
+            return result.run
+        } catch {
+            timelines[botId] = timeline(botId).settleOptimistic(removing: pendingIds)
+            throw error
+        }
     }
 
     private func setLatestRun(_ botId: String, _ run: Run) {
@@ -466,7 +491,11 @@ public final class AppStore {
 
     private func refreshAll() async {
         try? await refreshBots()
-        for (id, timeline) in timelines where timeline.loaded { try? await loadTail(id) }
+        if let active = activeBotId {
+            if timelines[active]?.loaded == true { try? await loadTail(active) }
+        } else {
+            for (id, timeline) in timelines where timeline.loaded { try? await loadTail(id) }
+        }
     }
 
     private func connect() {

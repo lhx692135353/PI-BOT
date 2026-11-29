@@ -83,8 +83,9 @@ struct MessageRow: View {
             if (user && !message.content.isEmpty) || (!user && (showContent || message.liveReplySegments.isEmpty)) {
                 if !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     bubble(message.content, user: user, markdown: !user)
+                        .opacity(message.isPending ? 0.78 : 1)
                 } else if message.status == "running" {
-                    placeholder("…")
+                    placeholder("思考中…")
                 } else if message.status == "cancelled" {
                     placeholder("已停止")
                 }
@@ -116,16 +117,24 @@ struct MessageRow: View {
     }
 
     @ViewBuilder private func footnote(user: Bool) -> some View {
-        let note: String? = switch message.status {
-        case "failed": "失败"
-        case "cancelled": "已停止"
-        default: nil
-        }
-        if message.liveReplySegments.isEmpty || note != nil {
-            let time = message.liveReplySegments.isEmpty ? dayLabel(message.createdAt) + " " + clockTime(message.createdAt) : nil
-            Text([time, note].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 11))
-                .foregroundStyle(message.status == "failed" ? Palette.danger : Palette.muted)
+        if message.isPending {
+            if user {
+                Text("发送中…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.muted)
+            }
+        } else {
+            let note: String? = switch message.status {
+            case "failed": "失败"
+            case "cancelled": "已停止"
+            default: nil
+            }
+            if message.liveReplySegments.isEmpty || note != nil {
+                let time = message.liveReplySegments.isEmpty ? dayLabel(message.createdAt) + " " + clockTime(message.createdAt) : nil
+                Text([time, note].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .foregroundStyle(message.status == "failed" ? Palette.danger : Palette.muted)
+            }
         }
     }
 

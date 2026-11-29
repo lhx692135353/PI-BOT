@@ -203,10 +203,17 @@ button.menu-backdrop:hover { background: transparent; }
 .jump-bottom:hover:not(:disabled) { background: var(--hover); }
 .intro { display: grid; justify-items: center; gap: 8px; text-align: center; margin-top: 8vh !important; max-width: 420px; }
 .intro p { line-height: 1.6; }
+.timeline-loading { display: flex; flex-direction: column; gap: 14px; padding: 28px 0; }
+.timeline-loading p { text-align: center; margin-top: 6px; }
+.skeleton-bubble { height: 42px; border-radius: 16px; background: var(--panel); animation: pulse 1.2s ease-in-out infinite; }
+.skeleton-bubble.right { align-self: flex-end; width: 42%; border-radius: 18px 18px 4px 18px; opacity: 0.7; }
+.skeleton-bubble.left { align-self: flex-start; width: 58%; border-radius: 4px 18px 18px 18px; }
+.skeleton-bubble.left.wide { width: 74%; height: 64px; }
 .day { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; }
 .day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .msg { display: flex; flex-direction: column; gap: 4px; }
 .msg.user { align-items: flex-end; }
+.msg.user.pending .bubble { opacity: 0.78; }
 .msg.user .bubble { background: var(--accent); color: var(--accent-ink); padding: 9px 14px; border-radius: 18px 18px 4px 18px; max-width: 80%; white-space: pre-wrap; word-break: break-word; }
 .msg.bot .body { display: grid; gap: 6px; max-width: min(100%, 88ch); align-items: flex-start; }
 .msg.bot .bubble { background: var(--panel); padding: 10px 16px; border-radius: 4px 18px 18px 18px; width: fit-content; max-width: 100%; overflow-x: auto; }

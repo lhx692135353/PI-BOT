@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Message } from '../packages/protocol/src/index.js';
-import { mergeOlder, mergeTail } from '../apps/desktop/ui/timeline-cache.js';
+import { appendOptimistic, mergeOlder, mergeTail, PENDING_PREFIX, settleOptimistic } from '../apps/desktop/ui/timeline-cache.js';
 
 const message = (seq: number, content = `m${seq}`): Message => ({
   id: `id-${seq}`, bot_id: 'bot', run_id: null, seq, role: seq % 2 ? 'user' : 'assistant', content, status: 'completed',
@@ -44,4 +44,15 @@ test('older pages prepend only onto the timeline they were requested for', () =>
   assert.deepEqual(seqs(merged!.messages), [3, 4, 5, 6]);
   assert.equal(merged!.hasMore, false);
   assert.equal(mergeOlder(current, 'id-1', older), current);
+});
+
+test('mergeTail preserves pending optimistic messages until settled', () => {
+  const base = { messages: [message(1), message(2)], hasMore: false };
+  const pendingUser = { ...message(1_000_002, 'hi'), id: `${PENDING_PREFIX}u:req1` };
+  const pendingBot = { ...message(1_000_003, ''), id: `${PENDING_PREFIX}a:req1`, role: 'assistant' as const, status: 'running' as const };
+  const optimistic = appendOptimistic(base, [pendingUser, pendingBot]);
+  const polled = mergeTail(optimistic, { messages: [message(1), message(2)], has_more: false });
+  assert.deepEqual(polled.messages.map(m => m.id), ['id-1', 'id-2', `${PENDING_PREFIX}u:req1`, `${PENDING_PREFIX}a:req1`]);
+  const settled = settleOptimistic(polled, [`${PENDING_PREFIX}u:req1`, `${PENDING_PREFIX}a:req1`], [message(3, 'hi'), message(4, 'hello')]);
+  assert.deepEqual(settled.messages.map(m => m.id), ['id-1', 'id-2', 'id-3', 'id-4']);
 });

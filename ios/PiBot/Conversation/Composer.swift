@@ -214,14 +214,23 @@ struct Composer: View {
             requestId = UUID().uuidString.lowercased()
         }
         sending = true
+        let sentDraft = draft
+        let sentImages = attachments
+        let sentFiles = files
+        let sentRequestId = requestId
+        if text == sentDraft { text = "" }
+        images = []
+        files = []
         Task {
             defer { sending = false }
-            if await onSend(value, requestId, attachments, documentIds) {
-                if text == draft { text = "" }
-                files = []; retryFiles = []
-                images = []
+            if await onSend(value, sentRequestId, sentImages, documentIds) {
+                retryFiles = []
                 retryImages = []
                 retryText = ""
+            } else {
+                if text.isEmpty { text = sentDraft }
+                if images.isEmpty { images = sentImages }
+                if files.isEmpty { files = sentFiles }
             }
         }
     }
