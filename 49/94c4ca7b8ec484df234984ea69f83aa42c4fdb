@@ -1,0 +1,84 @@
+desktop/apps/desktop/ui/style.css
+  s_70340281981c89::t_e237aa3fc367d1 206-211,216
+desktop/tests/timeline-cache.test.ts
+  s_70340281981c89::t_32bf1a348d8f3e 48-58
+  s_70340281981c89::t_aea0784c6c96c3 4
+ios/PiBot/Conversation/MessageRow.swift
+  s_70340281981c89::t_aae57846913abd 120-137
+  s_70340281981c89::t_7ad602ad3c1d50 86,88
+android/app/src/main/java/dev/pibot/android/domain/Timeline.kt
+  s_70340281981c89::t_600ff0ef29c2cd 11-14,25-40,42-43,45-47,49
+android/app/src/main/java/dev/pibot/android/data/TimelineCache.kt
+  s_70340281981c89::t_95b3993b247f89 4,6,13-14,24,34-35,41-58
+android/app/src/main/java/dev/pibot/android/data/PiBotRepository.kt
+  s_70340281981c89::t_1300040a8c9e15 99-115
+  s_70340281981c89::t_5a1020f4fe78d4 228,236-241
+  s_70340281981c89::t_bdc3e8015ba667 10,14
+  s_70340281981c89::t_94d4ae45031e8e 380-399
+  s_70340281981c89::t_ffb599519099bb 551-556
+ios/PiBotKit/Sources/PiBotKit/AppStore.swift
+  s_70340281981c89::t_e62c6cf3be4d17 67-68,80-82
+  s_70340281981c89::t_be2aa7a8ede210 290-309
+  s_70340281981c89::t_201132c6dfb75a 182-186
+  s_70340281981c89::t_a10666ec93ad86 494-498
+desktop/apps/desktop/ui/timeline.tsx
+  s_70340281981c89::t_c4161bc528063f 412-420,431,435,437
+  s_70340281981c89::t_5950928e38e95b 1
+  s_70340281981c89::t_3a734bbfa9a5af 189
+  s_70340281981c89::t_6113a23ffa3399 328-361,366-375,377-381,384-391,393-394
+desktop/apps/desktop/ui/timeline-cache.ts
+  s_70340281981c89::t_a1a2f6f3b9e7f8 1,6-7,11-28,41-42,44,54,58,65,67-68,70-72,74,76-95
+ios/PiBot/Conversation/Composer.swift
+  s_70340281981c89::t_90ddcde0d05299 217-223,226-227,230-233
+ios/PiBotKit/Sources/PiBotKit/Models.swift
+  s_70340281981c89::t_2f7829e7ef2b4c 182
+  s_70340281981c89::t_9f882383345a5c 205
+  s_70340281981c89::t_0db4e85548ef63 217
+  s_70340281981c89::t_94e26b613f953c 345
+  s_70340281981c89::t_d0b7d0c3b3a2de 285
+ios/PiBotKit/Sources/PiBotKit/Timeline.swift
+  s_70340281981c89::t_fbab7aa87d48ee 3-8,33-55,57,59-65
+android/app/src/main/java/dev/pibot/android/ui/TimelineScreen.kt
+  s_70340281981c89::t_3922d06407449d 542-550
+  s_70340281981c89::t_2ac07401f697d0 710-711,713-715,717-719,722,726-729
+  s_70340281981c89::t_d4e97ae22b651a 6,8-10
+  s_70340281981c89::t_c6680c6d7473c2 326-336
+  s_70340281981c89::t_8494977b056313 493,497,500
+  s_70340281981c89::t_985401ebc59509 168-175
+ios/PiBotKit/Tests/PiBotKitTests/DomainTests.swift
+  s_70340281981c89::t_f67e90601359cb 64-66,69
+  s_70340281981c89::t_6f0997e5b0b898 35-40
+android/app/src/test/java/dev/pibot/android/DomainTest.kt
+  s_70340281981c89::t_e6d3080fdc6c18 62-67
+  s_70340281981c89::t_0939681354d47e 90-92,95
+desktop/apps/desktop/ui/main.tsx
+  s_70340281981c89::t_832fd7450b590c 12
+  s_70340281981c89::t_f53bd0cd96a1ae 462-480,484-485,487-493,497-499
+  s_70340281981c89::t_3a9db0a9279b4b 312-313,316-323
+  s_70340281981c89::t_1b899405204d6d 247
+  s_70340281981c89::t_06a938ded1c4e6 281,284-285
+ios/PiBot/Conversation/ConversationView.swift
+  s_70340281981c89::t_d4f2e0d175b15b 46,50-51
+  s_70340281981c89::t_0f2557601b81a8 80-82
+  s_70340281981c89::t_1d0169817f9a72 56,58
+  s_70340281981c89::t_a8db55cba43008 52
+ios/PiBotKit/Sources/PiBotKit/TimelineCache.swift
+  s_70340281981c89::t_c280f8905c0922 7-8,12-16,33,42-43,45,51-61
+  s_70340281981c89::t_52004874218823 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4994c4ca7b8ec484df234984ea69f83aa42c4fdb",
+  "prompts": {},
+  "sessions": {
+    "s_70340281981c89": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "16309712-02cc-4be8-abd0-38c2bdf72b61",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
