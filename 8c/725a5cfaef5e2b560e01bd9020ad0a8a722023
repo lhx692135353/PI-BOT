@@ -1,0 +1,113 @@
+packages/a2ui/web/main.tsx
+  s_8c62e1362cc424::t_ed3c0fa8deca1a 64-73
+  s_8c62e1362cc424::t_a7e5f7991cec2e 93
+server/src/reports.ts
+  s_8c62e1362cc424::t_4faea5814b332f 63
+  s_8c62e1362cc424::t_186073f225b200 9
+  s_8c62e1362cc424::t_3d4e8308a5265e 144-162
+packages/agent/src/hermes-memory/extension.ts
+  s_8c62e1362cc424::t_a936ba683b6316 56
+  s_8c62e1362cc424::t_7991c77a33f511 74,91-124
+server/openapi.json
+  s_8c62e1362cc424::t_9c3932d746cd20 4940-5046
+admin/src/main.tsx
+  s_8c62e1362cc424::t_a6eed053ce05b8 851
+  s_8c62e1362cc424::t_d220a8d8952358 8,10,16
+packages/generative-ui/src/style.css
+  s_8c62e1362cc424::t_03976063127c7b 64
+  s_8c62e1362cc424::t_a916288070c4d9 87-91
+desktop/apps/desktop/ui/timeline.tsx
+  s_8c62e1362cc424::t_5e6fee9d3e5904 113
+packages/agent/src/documents/tools.ts
+  s_8c62e1362cc424::t_7c1bcb395eb21a 218-223,226,241-243,252-276
+  s_8c62e1362cc424::t_dbeb7d9e7736f5 15
+server/migrations/0038-memory-attachments.sql
+  s_8c62e1362cc424::t_0f72f49200156a 1-26
+server/src/migrate.ts
+  s_8c62e1362cc424::t_fed908a173a9bc 11
+server/src/documents.ts
+  s_8c62e1362cc424::t_326f40a7a1247e 257,275,281,316-318
+  s_8c62e1362cc424::t_357e942d9bb6ac 846-854
+  s_8c62e1362cc424::t_fe5f047e9c5fd8 16-17
+  s_8c62e1362cc424::t_77f1af8f079b6c 726-742,744,757,763-764,773-780,782-784,786-787,794-805,808,810,812-836,839,843,845,855-856
+  s_8c62e1362cc424::t_421796df77708d 611-619,621
+  s_8c62e1362cc424::t_76821202aafe97 140-145,152-222,224-256,259-274,276-278,282-285,291-301,303-308,310-315
+  s_8c62e1362cc424::t_ac60a337d2122c 258
+server/src/image-generation-routes.ts
+  s_8c62e1362cc424::t_4ea196caa87bb7 11
+  s_8c62e1362cc424::t_433cbe90f27372 105-124
+android/app/src/main/java/dev/pibot/android/ui/ChatImages.kt
+  s_8c62e1362cc424::t_da5b1a47cfe931 168-208,211-217
+  s_8c62e1362cc424::t_3737586690b2ee 15-17,22,29,31,34-35,39
+packages/markdown/src/index.ts
+  s_8c62e1362cc424::t_2d51ef004bb249 41,51-56
+server/src/runner.ts
+  s_8c62e1362cc424::t_c42b2e8572c1d5 145
+packages/markdown/src/style.css
+  s_8c62e1362cc424::t_6b6a226f69e9e1 18-21
+packages/generative-ui/src/widgets.tsx
+  s_8c62e1362cc424::t_2c0d1650a0defb 71-104,107-108,114-124,126-163
+  s_8c62e1362cc424::t_ea08131b684f5b 240-242
+  s_8c62e1362cc424::t_c96782075246cc 14,22-23
+server/src/worker.ts
+  s_8c62e1362cc424::t_f4d818055cd447 14
+  s_8c62e1362cc424::t_1c7d71ec4b8e2c 242-244
+ios/PiBot/Conversation/A2UIView.swift
+  s_8c62e1362cc424::t_711667ac8a4f52 21,24-32,35-145,156
+  s_8c62e1362cc424::t_7868447a8feb8c 276,287-301
+packages/markdown/src/react.tsx
+  s_8c62e1362cc424::t_46d2a2286339cc 10-11,15,19-22
+android/app/src/main/java/dev/pibot/android/ui/TimelineScreen.kt
+  s_8c62e1362cc424::t_9aa14b86ed4e54 437-456,459,461,481-505
+  s_8c62e1362cc424::t_42974741848c6b 506
+server/src/memory-embeddings.ts
+  s_8c62e1362cc424::t_a9b62328c97fe6 1-277
+admin/src/memory-embedding.tsx
+  s_8c62e1362cc424::t_6344e2fb00f6af 1-165
+server/src/memory-maintenance.ts
+  s_8c62e1362cc424::t_cfaacd647f12c4 74-83
+  s_8c62e1362cc424::t_7efabe50724e40 170,172-175
+  s_8c62e1362cc424::t_26bbea17a10871 250-275
+  s_8c62e1362cc424::t_4e23e742e76aaa 8
+  s_8c62e1362cc424::t_2327821ba82e3a 127
+admin/src/api.ts
+  s_8c62e1362cc424::t_fd84961fa7bbe3 174-178
+  s_8c62e1362cc424::t_3e0e241099e0b9 148-154
+ios/PiBot/Conversation/MessageRow.swift
+  s_8c62e1362cc424::t_6c1e139ed5d7ca 146
+  s_8c62e1362cc424::t_1ace8ae08be049 71-74,92-95
+server/src/routes.ts
+  s_8c62e1362cc424::t_0b8ae17afbfbea 243-246
+  s_8c62e1362cc424::t_61822e0bef2a04 635-676
+  s_8c62e1362cc424::t_c669cf76d84e97 61-62
+  s_8c62e1362cc424::t_d39e5682e2b40c 970-982
+android/app/src/main/java/dev/pibot/android/ui/A2uiContent.kt
+  s_8c62e1362cc424::t_fc0b30b2a2f128 211-244
+  s_8c62e1362cc424::t_cb2a6f56c74dc9 144,151-170
+  s_8c62e1362cc424::t_4837b3bac34b08 92-93
+  s_8c62e1362cc424::t_09093aa05fb17d 10-12,15-17,20,27,29-30,35-36
+server/src/memory.ts
+  s_8c62e1362cc424::t_7cd1dcf0258939 760-761,771-776
+  s_8c62e1362cc424::t_16dcbbb33cd82f 217-219
+  s_8c62e1362cc424::t_6f2851bbd6d268 5-6,12-43,54,65,68-136,145,148-216,220-221,236-237,242-251,253-274,276,279-294,296-298,309-311,322-571,579-580,585-589,601-602,605-687,692,702,704,719,731-737,741,750,778,782-789,793,832,862,869,885-911
+server/tests/memory-files.test.ts
+  s_8c62e1362cc424::t_af358635a1ba65 27-29
+  s_8c62e1362cc424::t_8a5572c1565f83 1-26,30-113,115-118,121-123,125-127,129-334
+  s_8c62e1362cc424::t_0a28e1324b5dfc 114,119-120,124,128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c725a5cfaef5e2b560e01bd9020ad0a8a722023",
+  "prompts": {},
+  "sessions": {
+    "s_8c62e1362cc424": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8b2d5c55-5f21-4c91-8067-69a0ed77b9be",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
