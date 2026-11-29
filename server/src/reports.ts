@@ -9,6 +9,15 @@ import { fail, type Row, type Tx } from "./db.js";
 import { recordFileMemory } from "./memory.js";
 import type { Route } from "./routes.js";
 
+export const REPORT_VIEWER_CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'";
+// HTML is a standalone document with an opaque origin, including when opened directly.
+export const REPORT_HTML_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src https:; media-src data: blob: https:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+export function reportContentMime(name: string, mime: string): string {
+  // Older HTML attachments were stored as application/octet-stream.
+  if (/\.html?$/i.test(name) && ["application/octet-stream", "text/plain"].includes(mime.split(";")[0].trim())) return "text/html; charset=utf-8";
+  return mime;
+}
+
 export const artifactOut = (r: Row) => ({
   id: r.artifact_id,
   title: r.title,
@@ -216,14 +225,17 @@ export const reportRoutes: Route[] = [
         [params.id, sub],
       );
       if (!r) return fail(404, "报告不存在");
+      const mime = reportContentMime(r.name, r.mime);
       reply
         .header("cache-control", "no-store")
         .header("referrer-policy", "no-referrer")
+        .header("x-content-type-options", "nosniff")
         .header("x-report-title", encodeURIComponent(r.title))
         .header("x-report-name", encodeURIComponent(r.name));
+      if (mime.split(";")[0].trim() === "text/html") reply.header("content-security-policy", REPORT_HTML_CSP);
       if (query.download)
         reply.header("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(r.name)}`);
-      return reply.type(r.mime === "text/markdown" ? "text/plain; charset=utf-8" : r.mime).send(r.body);
+      return reply.type(mime === "text/markdown" ? "text/plain; charset=utf-8" : mime).send(r.body);
     },
   },
   {
@@ -259,4 +271,19 @@ export const reportRoutes: Route[] = [
 ];
 
 /** No model request is made when a person opens a file. Markdown renderer is bundled locally. */
-export const reportViewer = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>报告</title><style>body{font:16px/1.7 system-ui;margin:0;background:#faf9f7;color:#292929}header{position:sticky;top:0;background:#faf9f7;padding:16px 24px;border-bottom:1px solid #ddd;display:flex;justify-content:space-between}main{max-width:860px;margin:32px auto;padding:0 24px 80px;overflow-wrap:anywhere}pre{overflow:auto;background:#efeeeb;padding:16px;border-radius:8px}table{border-collapse:collapse;display:block;overflow:auto}td,th{padding:8px 12px;border:1px solid #ddd}a{color:#146c87}</style><header><strong>报告</strong><a id="download">下载 Markdown</a></header><main id="content">正在打开…</main><link rel="stylesheet" href="./viewer.css"><script type="module" src="./viewer.js"></script></html>`;
+export const reportViewer = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>报告</title><style>
+body{font:16px/1.7 system-ui;margin:0;background:#faf9f7;color:#292929}
+[hidden]{display:none!important}
+header{position:sticky;top:0;background:#faf9f7;padding:12px 24px;border-bottom:1px solid #ddd;display:flex;align-items:center;gap:16px;z-index:1}
+header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header a,header button{flex-shrink:0}
+button{font:inherit;cursor:pointer;border:1px solid #ddd;background:#faf9f7;color:#292929;border-radius:8px;padding:4px 10px}
+button:focus-visible,a:focus-visible{outline:2px solid #146c87;outline-offset:3px}
+#show-toolbar{position:fixed;top:12px;right:12px;z-index:2;box-shadow:0 2px 8px #0002}
+main{max-width:860px;margin:32px auto;padding:0 24px 80px;overflow-wrap:anywhere}
+body.html-preview{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.html-preview main{flex:1;min-height:0;max-width:none;margin:0;padding:0}
+.html-preview iframe{display:block;width:100%;height:100%;border:0;background:white}
+pre{overflow:auto;background:#efeeeb;padding:16px;border-radius:8px}table{border-collapse:collapse;display:block;overflow:auto}td,th{padding:8px 12px;border:1px solid #ddd}a{color:#146c87}
+@media(max-width:480px){header{padding:10px 12px;gap:10px;font-size:14px}button{padding:4px 8px}}
+</style><body><header id="toolbar"><strong>报告</strong><a id="download" hidden>下载文件</a><button id="hide-toolbar" type="button" aria-controls="toolbar">隐藏工具栏</button></header><button id="show-toolbar" type="button" aria-controls="toolbar" hidden>显示工具栏</button><main id="content">正在打开…</main><link rel="stylesheet" href="./viewer.css"><script type="module" src="./viewer.js"></script></body></html>`;

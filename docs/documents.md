@@ -23,6 +23,20 @@
 
 扫描 PDF 无可提取文字时会说明；内置工具不含 OCR。原生 Office 处理器支持 DOCX/XLSX，旧 DOC/XLS、宏和加密文件不在其能力范围内。PDF 不承诺恢复原版式；DOCX/XLSX 也不承诺完整保留复杂排版和高级特性。
 
+## 在线预览
+
+点击聊天中的附件可打开在线预览。支持 Markdown、PNG/JPEG/WebP 图片、PDF，以及 `.html` / `.htm` 单文件网页。HTML 保留页面样式和 JavaScript 交互；新发布的 HTML 会保存正确的文件类型，历史上标为普通二进制的同后缀附件也可预览，无需重新生成。
+
+生成单文件网页时，将 CSS、JavaScript 和所需本地图片内嵌在同一 HTML 文件中，再通过 `document_publish` 发布已有文件路径。可加载 HTTPS 外部脚本、样式、图片和字体；外部接口还需允许跨域访问。预览不启动 Vite/React 等项目的开发服务，也不提供同目录的独立资源文件。网页在隔离沙箱中运行，不能访问 PiBot 登录存储或操作外层页面，不允许弹窗、顶层跳转和表单提交。预览页的“下载文件”保留原始文件内容。
+
+顶部的“隐藏工具栏”可收起标题和下载栏；右上角“显示工具栏”可恢复。HTML 在收起工具栏后铺满预览区域，桌面和手机均适用。预览地址添加 `?toolbar=0` 可默认隐藏，已有查询参数时使用 `&toolbar=0`。访问票据仍由聊天附件入口签发，有效期五分钟；复制地址或刷新后提示过期时，从聊天重新打开。
+
+![HTML 桌面预览](screenshots/report-preview/html-desktop.png)
+
+[手机隐藏工具栏的预览](screenshots/report-preview/html-mobile-hidden.png)
+
+`PI_BOT_TEST_BROWSER=1 node --import tsx --test server/tests/report-preview.test.ts server/tests/image-generation-browser.test.ts` 验证正式安全策略下的图片显示、HTML 样式与交互、访问隔离、下载原文以及工具栏的隐藏和恢复。
+
 ## 实现和部署
 
 共享 Agent 的文档处理器在独立 Node 子进程运行，堆上限 256 MiB、超时 30 秒，支持取消，不接收服务端凭据。锁定 PDF.js、Mammoth、docx、ExcelJS 和 JSZip 版本。桌面独立运行时与服务端构建均包含文档 worker。

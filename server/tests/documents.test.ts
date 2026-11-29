@@ -411,6 +411,19 @@ test(
       tx.get("report_artifacts", cloudPdf.json().artifact.id),
     );
     assert.deepEqual(Buffer.from(savedPdf.body), generatedPdf);
+    const generatedHtml = Buffer.from("<!doctype html><html lang=\"zh-CN\"><title>网页</title><body>单文件网页</body></html>");
+    library.set("documents/preview.html", generatedHtml);
+    const cloudHtml = await api("POST", "/agent/documents/publish", {
+      run_id: run.run_id, request_id: "cloud-html", path: "documents/preview.html",
+    }, token);
+    assert.equal(cloudHtml.statusCode, 200, cloudHtml.body);
+    assert.match(cloudHtml.json().artifact.mime, /^text\/html/);
+    const htmlOpen = await api("POST", `/reports/${cloudHtml.json().artifact.id}/open`, {}, login.access_token);
+    const htmlTicket = htmlOpen.json().url.split("#token=")[1];
+    const htmlContent = await app.inject(`/reports/${cloudHtml.json().artifact.id}/content?ticket=${htmlTicket}`);
+    assert.equal(htmlContent.statusCode, 200, htmlContent.body);
+    assert.deepEqual(htmlContent.rawPayload, generatedHtml);
+    assert.match(String(htmlContent.headers["content-security-policy"]), /sandbox allow-scripts;/);
     assert.equal(
       (
         await api(

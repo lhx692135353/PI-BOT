@@ -215,7 +215,7 @@ export function documentTools(
         name: "document_publish",
         label: "发布文档附件",
         description:
-          "将文档或图片发布到本次回复末尾，供用户查看或下载。可传 artifact_id、历史消息图片（source_message_id + image_id），或当前资料库中通过其他工具生成的 path；调用前应先在正文说明文件来源与要点，不复制文件字节到回答。",
+          "将文档或图片发布到本次回复末尾，供用户查看或下载。可传 artifact_id、历史消息图片（source_message_id + image_id），或当前资料库中通过其他工具生成的 path。单文件 HTML（.html/.htm）可在线预览，生成网页时将样式和交互脚本内嵌到同一文件，预览不启动项目服务或提供相邻资源文件；调用前应先在正文说明文件来源与要点，不复制文件字节到回答。",
         parameters: Type.Object({
           ...source,
           source_message_id: Type.Optional(Type.String({ format: "uuid" })),

@@ -4,7 +4,7 @@ import { RemotePreparationRequired } from "./targets.js";
 import { claimExecution } from "./scheduling.js";
 import { buildContext } from "./bots.js";
 import { ensureEnvironment } from "./remote/environments.js";
-import { reportViewer } from "./reports.js";
+import { reportViewer, REPORT_VIEWER_CSP } from "./reports.js";
 import { IMAGE_REQUEST_BYTES } from '@pi-bot/agent/images';
 import {RemoteService} from "./remote/service.js";
 import { firebaseTransport, loadAndroidPushConfig, PushDispatcher } from "./push.js";
@@ -222,7 +222,7 @@ export async function createApp(
     }
   });
 
-  app.get("/reports/view/:id", async (_req, reply) => reply.header("cache-control","no-store").header("content-security-policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; frame-src blob:; frame-ancestors 'none'; base-uri 'none'").type("text/html").send(reportViewer));
+  app.get("/reports/view/:id", async (_req, reply) => reply.header("cache-control","no-store").header("content-security-policy", REPORT_VIEWER_CSP).type("text/html").send(reportViewer));
   app.get("/reports/view/viewer.css", async (_req, reply) => reply.type("text/css").send(await readFile(new URL("../dist/report-viewer.css",import.meta.url))));
   app.get("/reports/view/markdown-assets/:name", async (req, reply) => {
     const name=(req.params as {name:string}).name;

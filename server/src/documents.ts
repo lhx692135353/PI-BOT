@@ -126,6 +126,7 @@ function fileMime(name: string, bytes: Buffer) {
     if (ext === "xlsx") return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     return "application/zip";
   }
+  if (ext === "html" || ext === "htm") return "text/html; charset=utf-8";
   return "application/octet-stream";
 }
 const runBody = { run_id: uuid };
