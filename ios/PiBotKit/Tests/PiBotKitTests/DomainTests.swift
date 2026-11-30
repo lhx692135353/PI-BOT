@@ -32,6 +32,12 @@ final class DomainTests: XCTestCase {
         let detached = cached.mergeTail([message("y", 40), message("z", 41)], hasMore: true)
         XCTAssertEqual(detached.messages.map(\.id), ["y", "z"])
         XCTAssertTrue(detached.hasMore)
+
+        let pending = cached.appendOptimistic([message("\(pendingMessagePrefix)u:r1", 1_000_003, content: "你好")])
+        let polled = pending.mergeTail([message("c", 3), message("d", 4)], hasMore: true)
+        XCTAssertEqual(polled.messages.map(\.id), ["a", "b", "c", "d", "\(pendingMessagePrefix)u:r1"])
+        let settled = polled.settleOptimistic(removing: ["\(pendingMessagePrefix)u:r1"], confirmed: [message("e", 5, content: "你好")])
+        XCTAssertEqual(settled.messages.map(\.id), ["a", "b", "c", "d", "e"])
     }
 
     func testOlderPagesOnlyPrependOntoTheTimelineTheyWereRequestedFor() {
@@ -55,8 +61,12 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(read.hasMore)
         XCTAssertFalse(read.loaded)
         XCTAssertNil(cache.read(userId: "u2", botId: "b1"))
+        let bot = Bot(id: "b1", name: "Pi Bot", slug: "pi", lastActiveAt: "2026-10-11T08:00:00Z")
+        cache.writeBots(userId: "u1", bots: [bot])
+        XCTAssertEqual(cache.readBots(userId: "u1")?.map(\.id), ["b1"])
         cache.clear(userId: "u1")
         XCTAssertNil(cache.read(userId: "u1", botId: "b1"))
+        XCTAssertNil(cache.readBots(userId: "u1"))
     }
 
     func testDeltasReplaceOnlyRunningMessagesAcrossToolRounds() {

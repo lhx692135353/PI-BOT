@@ -59,6 +59,12 @@ class DomainTest {
         val detached = cached.mergeTail(listOf(message("y", 40), message("z", 41)), pageHasMore = true)
         assertEquals(listOf("y", "z"), detached.messages.map { it.id })
         assertTrue(detached.hasMore)
+
+        val pending = cached.appendOptimistic(listOf(message("${dev.pibot.android.domain.PENDING_MESSAGE_PREFIX}u:r1", 1_000_003, content = "你好")))
+        val polled = pending.mergeTail(listOf(message("c", 3), message("d", 4)), pageHasMore = true)
+        assertEquals(listOf("a", "b", "c", "d", "${dev.pibot.android.domain.PENDING_MESSAGE_PREFIX}u:r1"), polled.messages.map { it.id })
+        val settled = polled.settleOptimistic(setOf("${dev.pibot.android.domain.PENDING_MESSAGE_PREFIX}u:r1"), listOf(message("e", 5, content = "你好")))
+        assertEquals(listOf("a", "b", "c", "d", "e"), settled.messages.map { it.id })
     }
 
     @Test
@@ -81,8 +87,12 @@ class DomainTest {
             assertTrue(read.hasMore)
             assertFalse(read.loaded)
             assertEquals(null, cache.read("u2", "b1"))
+            val bot = Bot(id = "b1", name = "Pi Bot", slug = "pi", lastActiveAt = "2026-10-11T08:00:00Z")
+            cache.writeBots("u1", listOf(bot))
+            assertEquals(listOf("b1"), cache.readBots("u1")?.map { it.id })
             cache.clear("u1")
             assertEquals(null, cache.read("u1", "b1"))
+            assertEquals(null, cache.readBots("u1"))
         } finally { root.deleteRecursively() }
     }
 

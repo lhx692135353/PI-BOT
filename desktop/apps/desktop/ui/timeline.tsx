@@ -1,4 +1,4 @@
-import {liveReplySegments} from './timeline-cache.js';
+import { isPendingMessage, liveReplySegments, PENDING_PREFIX } from './timeline-cache.js';
 import {uploadDocument} from './documents.js';
 import { AttachmentMenu } from './attachment-menu.js';
 import type {ArtifactRef} from '../../../packages/protocol/src/index.js';
@@ -186,7 +186,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
 /** Older history starts loading this far before the top is reached. */
 const LOAD_AHEAD = 600;
 
-export function Timeline({ bot, messages, hasMore, mood, online, onLoadMore, onSent, onOpenBot }: { bot: Bot; messages: Message[]; hasMore: boolean; mood: Mood; online: boolean; onLoadMore(): Promise<void>; onSent(page: MessagePage): void; onOpenBot(id: string): void }) {
+export function Timeline({ bot, messages, hasMore, loading = false, mood, online, onLoadMore, onOptimistic, onSent, onSendFailed, onOpenBot }: { bot: Bot; messages: Message[]; hasMore: boolean; loading?: boolean; mood: Mood; online: boolean; onLoadMore(): Promise<void>; onOptimistic?(botId: string, messages: Message[]): void; onSent(page: MessagePage, removeIds?: string[]): void; onSendFailed?(botId: string, removeIds: string[]): void; onOpenBot(id: string): void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const anchor = useRef<{ bot: string; id?: string; offset: number }>({ bot: '', offset: 0 });
@@ -325,25 +325,73 @@ export function Timeline({ bot, messages, hasMore, mood, online, onLoadMore, onS
     if (!withinAttachmentLimit(images.length, documents.length)) { setError(ATTACHMENT_LIMIT_HINT); return; }
     const draft = text;
     const botId = bot.id;
-    if (retry.current?.text !== value || retry.current.bot !== botId || retry.current.images !== images || retry.current.documents.map(d=>d.id).join() !== documents.map(d=>d.id).join()) retry.current = { text: value, images, documents, bot: botId, id: crypto.randomUUID() };
+    const sentImages = images;
+    const sentDocuments = documents;
+    if (retry.current?.text !== value || retry.current.bot !== botId || retry.current.images !== sentImages || retry.current.documents.map(d=>d.id).join() !== sentDocuments.map(d=>d.id).join()) retry.current = { text: value, images: sentImages, documents: sentDocuments, bot: botId, id: crypto.randomUUID() };
+    const requestId = retry.current.id;
+    const nowIso = new Date().toISOString();
+    const maxSeq = messages.reduce((max, m) => Math.max(max, m.seq), 0);
+    const pendingUserId = `${PENDING_PREFIX}u:${requestId}`;
+    const pendingAssistantId = `${PENDING_PREFIX}a:${requestId}`;
+    const pendingUser: Message = {
+      id: pendingUserId,
+      bot_id: botId,
+      run_id: null,
+      seq: maxSeq + 1_000_000,
+      role: 'user',
+      content: value || (sentImages.length ? `[图片 ×${sentImages.length}]` : `[文件 ×${sentDocuments.length}]`),
+      status: 'completed',
+      executor: null,
+      tools: [],
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    const pendingAssistant: Message = {
+      id: pendingAssistantId,
+      bot_id: botId,
+      run_id: null,
+      seq: maxSeq + 1_000_001,
+      role: 'assistant',
+      content: '',
+      status: 'running',
+      executor: null,
+      tools: [],
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
     submitting.current = true;
     setSending(true);
     setError('');
     stick.current = true;
+    onOptimistic?.(botId, [pendingUser, pendingAssistant]);
+    setDrafts(current => {
+      const latest = current[botId];
+      if (!latest) return current;
+      return {...current,[botId]:{
+        text:latest.text === draft ? '' : latest.text,
+        images:latest.images === sentImages ? [] : latest.images,
+        documents:(latest.documents??[]).filter(d=>!sentDocuments.some(sent=>sent.id===d.id)),
+      }};
+    });
     try {
-      const result = await call<{ messages: Message[] }>('send', { botId, text: value, images, document_ids:documents.map(d=>d.id), request_id: retry.current.id });
-      onSent({ messages: result.messages, has_more: hasMore });
+      const result = await call<{ messages: Message[] }>('send', { botId, text: value, images: sentImages, document_ids:sentDocuments.map(d=>d.id), request_id: requestId });
+      onSent({ messages: result.messages, has_more: hasMore }, [pendingUserId, pendingAssistantId]);
+      retry.current = null;
+    } catch (e) {
+      onSendFailed?.(botId, [pendingUserId, pendingAssistantId]);
       setDrafts(current => {
         const latest = current[botId];
-        if (!latest) return current;
-        return {...current,[botId]:{
-          text:latest.text === draft ? '' : latest.text,
-          images:latest.images === images ? [] : latest.images,
-          documents:(latest.documents??[]).filter(d=>!documents.some(sent=>sent.id===d.id)),
-        }};
+        return {
+          ...current,
+          [botId]: {
+            text: latest?.text ? latest.text : draft,
+            images: latest?.images?.length ? latest.images : sentImages,
+            documents: latest?.documents?.length ? latest.documents : sentDocuments,
+          },
+        };
       });
-      retry.current = null;
-    } catch (e) { if (activeBot.current === botId) setError(errorText(e)); }
+      if (activeBot.current === botId) setError(errorText(e));
+    }
     finally { submitting.current = false; setSending(false); }
   };
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -361,7 +409,15 @@ export function Timeline({ bot, messages, hasMore, mood, online, onLoadMore, onS
             {olderError ? <>{olderError} <button className="ghost" onClick={loadOlder}>重试</button></> : '正在加载更早的消息…'}
           </div>
         )}
-        {!messages.length && (
+        {!messages.length && loading && (
+          <div className="timeline-loading" role="status" aria-live="polite">
+            <div className="skeleton-bubble right" />
+            <div className="skeleton-bubble left wide" />
+            <div className="skeleton-bubble left" />
+            <p className="muted small">正在加载对话…</p>
+          </div>
+        )}
+        {!messages.length && !loading && (
           <div className="intro">
             <PiBot botId={bot.id} avatar={bot.avatar} mood={mood === 'idle' ? 'happy' : mood} size={150} followPointer />
             <h2>{bot.is_main ? '有什么想做的，告诉我' : `我是 ${bot.name}`}</h2>
@@ -372,12 +428,13 @@ export function Timeline({ bot, messages, hasMore, mood, online, onLoadMore, onS
           const d = day(m.created_at);
           const separator = d !== lastDay ? <div className="day" key={`d-${m.id}`}><span>{d}</span></div> : null;
           lastDay = d;
+          const pending = isPendingMessage(m);
           return [separator, m.role === 'user' && m.from_bot ? (
             <RelayMessage key={m.id} m={m as Message & { from_bot: FromBot }} onOpenBot={onOpenBot} />
           ) : m.role === 'user' ? (
-            <div className="msg user" key={m.id} data-message={m.id}>
+            <div className={`msg user${pending ? ' pending' : ''}`} key={m.id} data-message={m.id}>
               {!!m.images?.length && <div className="message-pictures">{m.images.map(image => <MessagePicture key={image.id} botId={bot.id} messageId={m.id} image={image} onLoad={() => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }} />)}</div>}
-              {m.content && <div className="bubble">{m.content}</div>}<ReportFiles message={m} /><span className="meta">{time(m.created_at)}</span>
+              {m.content && <div className="bubble">{m.content}</div>}<ReportFiles message={m} /><span className="meta">{pending ? '发送中…' : time(m.created_at)}</span>
             </div>
           ) : (
             <div className="msg bot" key={m.id} data-message={m.id}>
