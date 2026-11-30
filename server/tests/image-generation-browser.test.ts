@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { reportViewer } from "../src/reports.js";
+import { reportViewer, REPORT_VIEWER_CSP } from "../src/reports.js";
 import { IMAGE_MODELS } from "../src/image-generation.js";
 import { tempDir } from "./helpers.js";
 
@@ -15,7 +15,7 @@ test("admin saves selectable image models without exposing saved keys and genera
 }, async t => {
   const dir = tempDir();
   t.after(() => dir.cleanup());
-  await build({ entryPoints: { main: "admin/src/main.tsx", "report-viewer": "server/src/report-viewer.tsx" }, bundle: true, format: "esm", jsx: "automatic", outdir: dir.path });
+  await build({ entryPoints: { main: "admin/src/main.tsx", "report-viewer": "server/src/report-viewer.tsx" }, bundle: true, format: "esm", loader:{".woff2":"file",".woff":"file",".ttf":"file"}, jsx: "automatic", outdir: dir.path });
   const image = await sharp({ create: { width: 640, height: 480, channels: 3, background: "#f4692a" } }).png().toBuffer();
   let config = { enabled: false, base_url: "", models: [...IMAGE_MODELS], default_model: IMAGE_MODELS[1], configured: false };
   const saves: any[] = [];
@@ -35,7 +35,7 @@ test("admin saves selectable image models without exposing saved keys and genera
       res.setHeader("Content-Type", "image/png"); res.setHeader("x-report-title", encodeURIComponent("生成图片预览")); res.setHeader("x-report-name", "robot.png");
       return res.end(image);
     }
-    if (req.url === "/reports/view/image") { res.setHeader("Content-Type", "text/html"); return res.end(reportViewer); }
+    if (req.url === "/reports/view/image") { res.setHeader("Content-Type", "text/html"); res.setHeader("Content-Security-Policy", REPORT_VIEWER_CSP); return res.end(reportViewer); }
     if (req.url === "/admin/") { res.setHeader("Content-Type", "text/html"); return res.end('<html lang="zh-CN"><meta charset="utf-8"><link rel="stylesheet" href="./main.css"><div id="root"></div><script type="module" src="./main.js"></script></html>'); }
     const file = req.url === "/reports/view/viewer.js" ? "report-viewer.js" : req.url === "/admin/main.js" ? "main.js" : req.url === "/admin/main.css" ? "main.css" : undefined;
     if (file) { res.setHeader("Content-Type", file.endsWith("css") ? "text/css" : "application/javascript"); return res.end(await readFile(join(dir.path, file))); }

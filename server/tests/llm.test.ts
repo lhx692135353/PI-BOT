@@ -2,11 +2,67 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import Fastify from "fastify";
-import { complete, proxyResponses, SseUsage, usageFrom } from "../src/llm.js";
+import { complete, proxyResponses, restrictGptTools, SseUsage, usageFrom } from "../src/llm.js";
 import { Vault } from "../src/security.js";
 import { settings } from "../src/config.js";
 import type { Database } from "../src/db.js";
 import { tempDir, vaultFile } from "./helpers.js";
+
+test("GPT agent requests allow only declared functions so hosted image calls cannot bypass image tasks", async () => {
+  const requests: any[] = [];
+  const provider = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    requests.push(body);
+    const restricted = body.tool_choice?.type === "allowed_tools";
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ status: "completed", output: restricted
+      ? [{ type: "function_call", name: "start_task", arguments: JSON.stringify({ expected_output: "image" }) }]
+      : [{ type: "image_generation_call", result: "unhandled-image" }] }));
+  });
+  const dir = tempDir();
+  const s = settings({ PI_BOT_DATABASE_URL: "unused", PI_BOT_JWT_SECRET: "j".repeat(40), PI_BOT_VAULT_FILE: vaultFile(dir.path), PI_BOT_LOCAL_WORK_ROOT: "/pibot-test-workspaces" });
+  const db = { tx: async (fn: any) => fn({ insert: async () => ({}) }) } as unknown as Database;
+  const app = Fastify();
+  await new Promise<void>(resolve => provider.listen(0, "127.0.0.1", resolve));
+  const model = { model_id: "model", provider_model: "gpt-6.2-sol", max_tokens: 1000,
+    base_url: `http://127.0.0.1:${(provider.address() as any).port}/v1`, secret: new Vault(s.vaultFile).seal("sk-test", "model") };
+  app.post<{ Body: Record<string, unknown> }>("/", (req, reply) =>
+    proxyResponses(db, s, { sub: "user", src: "cloud" }, model, req.body, reply, new AbortController().signal,
+      { run: { lane: "conversation" } }));
+  try {
+    const tools = [{ type: "function", name: "start_task", parameters: { type: "object" } }];
+    const response = await app.inject({ method: "POST", url: "/", payload: { input: "将化学方程式生成图片", tools } });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().output[0].name, "start_task");
+    assert.deepEqual(requests[0].tools, tools);
+    assert.deepEqual(requests[0].tool_choice, { type: "allowed_tools", mode: "auto", tools: [{ type: "function", name: "start_task" }] });
+  } finally {
+    await app.close();
+    provider.closeAllConnections();
+    await new Promise<void>(resolve => provider.close(() => resolve()));
+    dir.cleanup();
+  }
+});
+
+test("GPT tool restrictions preserve explicit choices and other providers", () => {
+  const tools = [{ type: "function", name: "image_annotate" }];
+  for (const choice of [undefined, "auto", "required"]) {
+    const body = { tools, ...(choice ? { tool_choice: choice } : {}) };
+    assert.deepEqual(restrictGptTools(body, "gpt-6.2-sol").tool_choice,
+      { type: "allowed_tools", mode: choice ?? "auto", tools });
+    assert.equal(restrictGptTools(body, "qwen3.8-max"), body);
+  }
+  for (const tool_choice of ["none", { type: "function", name: "image_annotate" }, { type: "allowed_tools", mode: "auto", tools }]) {
+    const body = { tools, tool_choice };
+    assert.equal(restrictGptTools(body, "gpt-6.2-sol"), body);
+  }
+  assert.equal(restrictGptTools({}, "gpt-6.2-sol").tool_choice, "none");
+  assert.equal(restrictGptTools({ tools: [] }, "gpt-6.2-sol").tool_choice, "none");
+  const hosted = { tools: [{ type: "web_search" }] };
+  assert.equal(restrictGptTools(hosted, "gpt-6.2-sol"), hosted);
+});
 
 test("Qwen chat and report requests explicitly disable default thinking without changing task requests", async () => {
   const requests: any[] = [];
@@ -18,7 +74,7 @@ test("Qwen chat and report requests explicitly disable default thinking without 
     res.end(JSON.stringify({ status: "completed", output: [] }));
   });
   const dir = tempDir();
-  const s = settings({ PI_BOT_DATABASE_URL: "unused", PI_BOT_JWT_SECRET: "j".repeat(40), PI_BOT_VAULT_FILE: vaultFile(dir.path) });
+  const s = settings({ PI_BOT_DATABASE_URL: "unused", PI_BOT_JWT_SECRET: "j".repeat(40), PI_BOT_VAULT_FILE: vaultFile(dir.path), PI_BOT_LOCAL_WORK_ROOT: "/pibot-test-workspaces" });
   const db = { tx: async (fn: any) => fn({ insert: async () => ({}) }) } as unknown as Database;
   const app = Fastify();
   await new Promise<void>(resolve => provider.listen(0, "127.0.0.1", resolve));
@@ -181,7 +237,7 @@ test("ordinary tasks get one reminder when each threshold is crossed and can run
   });
   await new Promise<void>(resolve => provider.listen(0, "127.0.0.1", resolve));
   const dir = tempDir();
-  const s = settings({ PI_BOT_DATABASE_URL: "unused", PI_BOT_JWT_SECRET: "j".repeat(40), PI_BOT_VAULT_FILE: vaultFile(dir.path) });
+  const s = settings({ PI_BOT_DATABASE_URL: "unused", PI_BOT_JWT_SECRET: "j".repeat(40), PI_BOT_VAULT_FILE: vaultFile(dir.path), PI_BOT_LOCAL_WORK_ROOT: "/pibot-test-workspaces" });
   const run = { run_id: "ordinary", lane: "task", tokens_used: 299_000, model_calls: 29, usage_notice_tokens: 0, usage_notice_calls: 0, missing_usage_calls: 1 };
   const db = { tx: async (fn: any) => fn({
     one: async (_sql: string, [, tokens, calls]: number[]) => {

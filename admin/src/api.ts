@@ -145,6 +145,13 @@ export interface ImageGenerationSettings {
   models: string[];
   default_model: string;
 }
+export interface MemoryEmbeddingSettings {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  dimensions: number | null;
+  configured: boolean;
+}
 
 export const api = {
   login: (username: string, password: string) =>
@@ -164,6 +171,11 @@ export const api = {
   imageGeneration: () => request<ImageGenerationSettings>(adminApi, "image-generation"),
   saveImageGeneration: (body: Omit<ImageGenerationSettings, "configured"> & { api_key?: string }) =>
     request<ImageGenerationSettings>(adminApi, "image-generation", "PUT", body),
+  memoryEmbedding: () => request<MemoryEmbeddingSettings>(adminApi, "memory-embedding"),
+  saveMemoryEmbedding: (body: Omit<MemoryEmbeddingSettings, "configured"> & { api_key?: string }) =>
+    request<MemoryEmbeddingSettings>(adminApi, "memory-embedding", "PUT", body),
+  testMemoryEmbedding: () =>
+    request<{ ok: boolean; dimensions: number; latency_ms: number }>(adminApi, "memory-embedding/test", "POST"),
   modelCatalog: (body: { provider: "xai" | "bailian"; api_key?: string; model_id?: string }) =>
     request<{ chat: CatalogModel[]; voice: CatalogModel[] }>(adminApi, "model-catalog", "POST", body),
   createModel: (body: ModelInput) => request<Model>(adminApi, "models", "POST", body),

@@ -4,25 +4,23 @@ import { defaultGenerativeUILibrary } from '@assistant-ui/generative-ui/react';
 import { renderMermaidSVG } from 'beautiful-mermaid';
 import * as L from 'leaflet';
 import './leaflet.css';
-import { renderMarkdown } from '@a2ui/markdown-it';
+import { renderMarkdown } from '@pi-bot/markdown';
+import { Markdown as SharedMarkdown } from '@pi-bot/markdown/react';
+import '@pi-bot/markdown/styles';
 import { classifyTemporal, fromLocalDateTime, getTemporalInputStep, normalizeTemporalInputValue, toPickerLocalDateTime } from './temporal.js';
 
-export async function safeMarkdown(value: string) {
-  const html = await renderMarkdown(value);
-  const document = new DOMParser().parseFromString(html, 'text/html');
-  for(const image of document.querySelectorAll('img'))if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(image.getAttribute('src')??''))image.replaceWith(document.createTextNode(image.alt));
-  return document.body.innerHTML;
-}
-function Markdown({value}:{value:string}) {
-  const [html,setHtml]=useState('');
-  useEffect(()=>{let active=true;void safeMarkdown(value).then(v=>{if(active)setHtml(v);});return()=>{active=false;};},[value]);
-  return <div data-aui="markdown" dangerouslySetInnerHTML={{__html:html}}/>;
+export async function safeMarkdown(value: string) { return renderMarkdown(value); }
+function Markdown({value,host}:{value:string;host?:MediaHost}) {
+  return <div data-aui="markdown"><SharedMarkdown source={value} host={{copy:host?.copy,openLink:href=>{if(host?.openExternal)void host.openExternal(href);else window.open(href,'_blank','noopener,noreferrer');},previewImage:host?.previewDataUrl?(src,alt)=>{void host.previewDataUrl!(src,alt);}:undefined}}/></div>;
 }
 
 export interface MediaHost {
+  copy?(text:string):void|Promise<void>;
   image(id: string, variant?: 'thumbnail' | 'original'): Promise<string>;
   open(id: string): Promise<void>;
   preview?(id: string): Promise<void>;
+  previewDataUrl?(src: string, title?: string): Promise<void>;
+  previewDiagram?(svgDataUrl: string, title?: string): Promise<void>;
   openExternal?(url: string): void | Promise<void>;
   displayed?(ids: string[], remove?: boolean): void;
 }
@@ -70,16 +68,99 @@ export function ArtifactImage({ id, alt, host, onLoad, caption = true }: { id: s
   </figure>;
 }
 
-function Diagram({ code, title }: {code: string; title?: string}) {
+function InlineDataImage({ src, alt, host }: { src: string; alt?: string; host?: MediaHost }) {
+  const [expanded, expand] = useState(false);
+  const label = alt || '图片';
+  useEffect(() => {
+    if (!expanded) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') expand(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [expanded]);
+  return (
+    <figure className="pi-artifact-image">
+      <button
+        type="button"
+        className="pi-image-preview"
+        aria-label={`放大 ${label}`}
+        onClick={() => {
+          if (host?.previewDataUrl) void host.previewDataUrl(src, label);
+          else expand(true);
+        }}
+      >
+        <img src={src} alt={label} />
+      </button>
+      {expanded && createPortal(
+        <div className="pi-image-backdrop" role="dialog" aria-modal="true" aria-label={label} onClick={() => expand(false)}>
+          <button type="button" autoFocus aria-label="关闭图片" onClick={() => expand(false)}>×</button>
+          <img src={src} alt={label} onClick={(e) => e.stopPropagation()} />
+        </div>,
+        document.body,
+      )}
+    </figure>
+  );
+}
+
+function Diagram({ code, title, host }: {code: string; title?: string; host?: MediaHost}) {
   const theme=()=>document.documentElement.dataset.theme==='dark'||document.documentElement.dataset.theme!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches;
   const [dark,setDark]=useState(theme);
+  const [expanded,setExpanded]=useState(false);
+  const [zoom,setZoom]=useState(1);
   useEffect(()=>{
     const media=window.matchMedia('(prefers-color-scheme: dark)'), update=()=>setDark(theme());
     const observer=new MutationObserver(update);observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     media.addEventListener('change',update);return()=>{media.removeEventListener('change',update);observer.disconnect();};
   },[]);
+  useEffect(()=>{
+    if(!expanded)return;
+    const close=(event:KeyboardEvent)=>{
+      if(event.key==='Escape')setExpanded(false);
+      else if(event.key==='+'||event.key==='=')setZoom(z=>Math.min(4,Number((z+0.25).toFixed(2))));
+      else if(event.key==='-')setZoom(z=>Math.max(0.5,Number((z-0.25).toFixed(2))));
+      else if(event.key==='0')setZoom(1);
+    };
+    window.addEventListener('keydown',close);
+    return()=>window.removeEventListener('keydown',close);
+  },[expanded]);
   const source = useMemo(() => { try { return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderMermaidSVG(code, { bg:dark?'#202127':'#ffffff', fg:dark?'#efeff1':'#292929', transparent:true }))}`; } catch { return ''; } }, [code,dark]);
-  return <figure data-aui="diagram">{source ? <img src={source} alt={title || '流程图'} /> : <pre role="status">流程图暂无法绘制：{code}</pre>}{title && <figcaption>{title}</figcaption>}</figure>;
+  const modalSource = useMemo(() => { try { return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderMermaidSVG(code, { bg:'#1b1e24', fg:'#f3f4f6', transparent:false }))}`; } catch { return ''; } }, [code]);
+  const label = title || '流程图';
+  const open = () => {
+    if (!source) return;
+    if (host?.previewDiagram) {
+      void host.previewDiagram(modalSource || source, label);
+    } else {
+      setZoom(1);
+      setExpanded(true);
+    }
+  };
+  return (
+    <figure data-aui="diagram">
+      {source ? (
+        <button type="button" className="pi-diagram-preview" aria-label={`放大查看 ${label}`} onClick={open}>
+          <img src={source} alt={label} />
+        </button>
+      ) : (
+        <pre role="status">流程图暂无法绘制：{code}</pre>
+      )}
+      {title && <figcaption>{title}</figcaption>}
+      {expanded && createPortal(
+        <div className="pi-image-backdrop pi-diagram-backdrop" role="dialog" aria-modal="true" aria-label={label} onClick={() => setExpanded(false)}>
+          <div className="pi-diagram-toolbar" onClick={(e) => e.stopPropagation()}>
+            <button type="button" aria-label="缩小流程图" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}>−</button>
+            <span>{Math.round(zoom * 100)}%</span>
+            <button type="button" aria-label="放大流程图" onClick={() => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}>+</button>
+            <button type="button" aria-label="重置缩放" onClick={() => setZoom(1)}>100%</button>
+          </div>
+          <button type="button" autoFocus aria-label="关闭流程图" onClick={() => setExpanded(false)}>×</button>
+          <div className="pi-diagram-stage" onClick={(e) => e.stopPropagation()}>
+            <img src={modalSource || source} alt={label} style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }} />
+          </div>
+        </div>,
+        document.body,
+      )}
+    </figure>
+  );
 }
 function GeoMap({ places = [], route }: { places?: {label: string; lat: number; lng: number; detail?: string}[]; route?: boolean }) {
   const target = useRef<HTMLDivElement>(null), [failed, setFailed] = useState(false);
@@ -152,12 +233,13 @@ function LibraryWidget({type,props,children}:{type:string;props:Record<string,an
   return defaultGenerativeUILibrary[type].render({...props,children,$status:'done'});
 }
 export function Widget({ type, props, children, change, fire, host }: {type:string;props:Record<string,any>;children?:React.ReactNode;change(value:unknown):void;fire(slot?:'confirm'|'cancel'):void;host?:MediaHost}) {
-  if(type==='Markdown')return <Markdown value={props.value}/>;
+  if(type==='Markdown')return <Markdown value={props.value} host={host}/>;
   if(type==='DatePicker')return <DateField props={props} change={change} fire={()=>fire()}/>;
   if(CONTROL_KEYS[type])return <Control type={type} props={props} change={change} fire={()=>fire()}/>;
   if(type==='Image'&&props.artifact_id)return <ArtifactImage id={props.artifact_id} alt={props.alt} caption={false} host={host} onLoad={()=>host?.displayed?.([props.artifact_id])}/>;
-  if(type==='Image'&&!/^data:image\/(png|jpeg|webp|gif);base64,/.test(props.src??''))return <span>{props.alt}</span>;
-  if(type==='Diagram')return <Diagram code={props.code} title={props.title}/>;
+  if(type==='Image'&&/^data:image\/(png|jpeg|webp|gif);base64,/.test(props.src??''))return <InlineDataImage src={props.src} alt={props.alt} host={host}/>;
+  if(type==='Image')return <span>{props.alt}</span>;
+  if(type==='Diagram')return <Diagram code={props.code} title={props.title} host={host}/>;
   if(type==='Map')return <GeoMap places={props.places} route={props.route}/>;
   if(type==='Table')return <div className="pi-ui-table-scroll" role="region" aria-label="数据表格，可横向滚动" tabIndex={0} style={{'--pi-table-columns':Math.max(1,props.columns?.length??0)} as React.CSSProperties}><LibraryWidget type={type} props={props}/></div>;
   const adapted: Record<string,any> = {...props, $action:props.action ? {type:'event'}:undefined, $dispatch:()=>fire()};

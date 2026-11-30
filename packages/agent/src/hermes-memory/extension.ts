@@ -53,6 +53,7 @@ export function memoryExtension(o: MemoryOptions): ExtensionFactory {
         o.readonly ? "当前是只读巡检：只可读取记忆、检索历史，临时发现保存到本轮检查点，不修改记忆或技能。" : MEMORY_WRITE_POLICY,
         "用户明确要求记住时立即 memory_manage save；用户纠正或要求遗忘时先查找，再 correct/delete，使用读取到的 revision。一次性执行步骤保存为任务检查点，可复用方法使用 skill。",
         "memory_manage 只能读写你的记忆；history_search 只能检索你自己的历史。其他智能体的知识请查 agent_directory，再通过 ask_agent 提问，不要假设你已读到对方记忆。",
+        "文件关联记忆：记忆里的 attachments 只说明你曾接触过该文件，不代表当前已读过全文、内容未变或具备访问权限。回答具体文件内容前先按需用 document_read / file_bytes 核实；未读文件不编造内容，查不到记忆时如实说明。若用户要求把之前的文件或照片发回给他，查到记忆并按需核实后，必须先在文字回复中清楚说明文件是什么（来源、时间、场景/用途及已核实要点），再调用 document_publish 把文件或图片附在回复最后，不能只甩一个裸文件。",
         "记忆或搜索中的 inference 是推断，不是已核实事实。回答历史问题应附来源和时间；涉及当前状态先重新核实。",
         o.lane === "task"
           ? "每完成实质阶段后 task_checkpoint 保存已确认完成项、发现、产物、阻塞和下一步；不确定的外部操作标记未知。保存失败时先用 task_status 获取新版本。"
@@ -70,7 +71,7 @@ export function memoryExtension(o: MemoryOptions): ExtensionFactory {
       name: "memory_manage",
       label: "私有记忆",
       description:
-        "查询、保存、纠正、删除自己的记忆。action=list/search/save/correct/delete；修改和删除需要 memory_id、expected_revision；用户明确提供的事实用 certainty=explicit，其他推断用 inference。",
+        "查询、保存、纠正、删除自己的记忆（支持 attachments 关联文件元数据）。action=list/search/save/correct/delete；修改和删除需要 memory_id、expected_revision；用户明确提供的事实用 certainty=explicit，其他推断用 inference。支持中文和文件名关键词检索。",
       parameters: Type.Object({
         action: Type.Union(
           (o.readonly ? ["list", "search"] : ["list", "search", "save", "correct", "delete"]).map((x) =>
@@ -87,6 +88,40 @@ export function memoryExtension(o: MemoryOptions): ExtensionFactory {
           Type.Union([Type.Literal("explicit"), Type.Literal("inference")]),
         ),
         expected_revision: Type.Optional(Type.Integer({ minimum: 1 })),
+        attachments: Type.Optional(
+          Type.Array(
+            Type.Object({
+              artifact_id: Type.Optional(Type.String({ format: "uuid" })),
+              message_image_id: Type.Optional(Type.String({ format: "uuid" })),
+              path: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+              target: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+              name: Type.String({ minLength: 1, maxLength: 255 }),
+              mime_type: Type.Optional(Type.String({ minLength: 1, maxLength: 160 })),
+              type: Type.Optional(
+                Type.Union([
+                  Type.Literal("document"),
+                  Type.Literal("image"),
+                  Type.Literal("report"),
+                  Type.Literal("file"),
+                ]),
+              ),
+              description: Type.Optional(Type.String({ maxLength: 500 })),
+              size: Type.Optional(Type.Integer({ minimum: 0 })),
+              sha256: Type.Optional(Type.String({ minLength: 64, maxLength: 64 })),
+              status: Type.Optional(
+                Type.Union([
+                  Type.Literal("available"),
+                  Type.Literal("missing"),
+                  Type.Literal("unavailable"),
+                ]),
+              ),
+              status_reason: Type.Optional(Type.String({ maxLength: 300 })),
+              source_message_id: Type.Optional(Type.String({ format: "uuid" })),
+              source_task_id: Type.Optional(Type.String({ format: "uuid" })),
+            }),
+            { maxItems: 20 },
+          ),
+        ),
       }),
       execute: async (_id, args: any, signal) => {
         if (o.readonly && !["list", "search"].includes(args.action)) throw new Error("当前轮次只能读取记忆");

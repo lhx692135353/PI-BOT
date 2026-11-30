@@ -68,8 +68,10 @@ struct MessageRow: View {
                     .padding(.horizontal, 14)
                 }
             }
-            ForEach(message.attachments.filter { message.ui == nil || !displayedImages.contains($0.id) }) { file in attachment(file) }
-            if let artifactError { Text(artifactError).font(.footnote).foregroundStyle(Palette.danger) }
+            if user {
+                ForEach(message.attachments.filter { message.ui == nil || !displayedImages.contains($0.id) }) { file in attachment(file) }
+                if let artifactError { Text(artifactError).font(.footnote).foregroundStyle(Palette.danger) }
+            }
             if !message.images.isEmpty {
                 VStack(alignment: user ? .trailing : .leading, spacing: 6) {
                     ForEach(message.images) { image in
@@ -86,6 +88,10 @@ struct MessageRow: View {
                 } else if message.status == "cancelled" {
                     placeholder("已停止")
                 }
+            }
+            if !user {
+                ForEach(message.attachments.filter { message.ui == nil || !displayedImages.contains($0.id) }) { file in attachment(file) }
+                if let artifactError { Text(artifactError).font(.footnote).foregroundStyle(Palette.danger) }
             }
             if !user, message.ui != nil {
                 A2UIView(message: message, disabled: message.status != "completed", viewportHeight: viewportHeight, onDisplayed: { ids, remove in
@@ -137,7 +143,7 @@ struct MessageRow: View {
 
     private func attachment(_ file: ReportAttachment) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if ["image/png", "image/jpeg", "image/webp"].contains(file.mime) {
+            if ["image/png", "image/jpeg", "image/webp", "image/gif"].contains(file.mime) {
                 ChatPicture(artifactId: file.id, botId: message.botId, messageId: message.id).frame(maxWidth: bubbleWidth)
             }
         Button {

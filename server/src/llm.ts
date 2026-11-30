@@ -112,6 +112,18 @@ export function applyWrapUp(body: Row): Row {
   return { ...body, tool_choice: "none", input: [...input, { role: "user", content: TASK_WRAP_UP }] };
 }
 
+/** GPT gateways can expose hosted tools that Pi cannot execute or publish. */
+export function restrictGptTools(body: Row, providerModel: string): Row {
+  if (!/^gpt-/i.test(providerModel) || (body.tool_choice !== undefined && !["auto", "required"].includes(body.tool_choice))) return body;
+  const tools = Array.isArray(body.tools) ? body.tools : [];
+  // Explicit hosted-tool requests keep their own protocol and tool choice.
+  if (tools.some(tool => tool.type !== "function")) return body;
+  return { ...body, tool_choice: tools.length ? {
+    type: "allowed_tools", mode: body.tool_choice ?? "auto",
+    tools: tools.map(tool => ({ type: "function", name: tool.name })),
+  } : "none" };
+}
+
 export function usageNoticeLevel(run: Row, s: Pick<Settings, "taskTokenBudget" | "taskModelCalls">) {
   return { tokens: Math.floor(Number(run.tokens_used ?? 0) / s.taskTokenBudget), calls: Math.floor(Number(run.model_calls ?? 0) / s.taskModelCalls) };
 }
@@ -160,7 +172,7 @@ export async function proxyResponses(
     max_output_tokens: Math.min(body.max_output_tokens ?? model.max_tokens, model.max_tokens),
     store: false,
   }, model, correlation?.run.lane);
-  const payload = reasoning.payload;
+  const payload = run ? restrictGptTools(reasoning.payload, model.provider_model) : reasoning.payload;
   const started=new Date(),generationId=correlation?.generationId??randomUUID();
   let captured:unknown=null,observedUsage:Usage|null=null,firstToken:Date|undefined,traceError:string|undefined;
   let counted = false;

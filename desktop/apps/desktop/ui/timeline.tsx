@@ -4,8 +4,8 @@ import { AttachmentMenu } from './attachment-menu.js';
 import type {ArtifactRef} from '../../../packages/protocol/src/index.js';
 import { confirmAction, showNotice } from './dialogs.js';
 import { memo, useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { Markdown as SharedMarkdown } from '@pi-bot/markdown/react';
+import '@pi-bot/markdown/styles';
 import { PiBot } from './bot-avatar.js';
 import type { Mood } from '@pi-bot/bot-face';
 import type { AgentTaskRef, Approval, Bot, FromBot, Message, MessagePage, TaskConversation } from '../../../packages/protocol/src/index.js';
@@ -23,12 +23,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 
 const NO_IMAGES: ChatImage[] = [];
 
 const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-      img: ({src,alt}) => src && /^data:image\/(png|jpeg|webp|gif);base64,/.test(src) ? <img src={src} alt={alt??''}/> : <span>{alt}</span>,
-      a: ({ href, children }) => <a href={href} onClick={e => { e.preventDefault(); if(href&&/^\/remote\/artifacts\/[0-9a-f-]{36}$/.test(href))void call<{url:string}>('remoteArtifact',{id:href.split('/').at(-1)}).then(r=>bridge.openExternal(r.url)).catch(e=>showNotice(errorText(e)));else if (href && /^https?:/.test(href)) void bridge.openExternal(href); }}>{children}</a>,
-    }}>{text}</ReactMarkdown>
-  );
+  return <SharedMarkdown source={text} host={{openLink:href=>{
+    if(/^\/remote\/artifacts\/[0-9a-f-]{36}$/.test(href))void call<{url:string}>('remoteArtifact',{id:href.split('/').at(-1)}).then(r=>bridge.openExternal(r.url)).catch(e=>showNotice(errorText(e)));
+    else if(/^https?:/.test(href))void bridge.openExternal(href);
+  }}}/>;
 });
 
 function Progress({ lines }: { lines: string[] }) {
@@ -112,7 +110,7 @@ function ReportFiles({ message, hidden = new Set<string>(), media }: { message: 
   const [error,setError]=useState('');
   const [opening,setOpening]=useState<string|null>(null);
   if(!message.attachments?.length)return null;
-  return <div className="report-files">{message.attachments.filter(file=>!hidden.has(file.id)).map(file=>['image/png','image/jpeg','image/webp'].includes(file.mime)?<ArtifactImage key={file.id} id={file.id} alt={file.title} host={media??fallback}/>:<button type="button" className="report-file" key={file.id} disabled={opening===file.id} onClick={()=>{setError('');setOpening(file.id);void call<{url:string}>('reportOpen',{id:file.id}).then(r=>bridge.openExternal(r.url)).catch(e=>setError(errorText(e))).finally(()=>setOpening(null));}}>
+  return <div className="report-files">{message.attachments.filter(file=>!hidden.has(file.id)).map(file=>['image/png','image/jpeg','image/webp','image/gif'].includes(file.mime)?<ArtifactImage key={file.id} id={file.id} alt={file.title} host={media??fallback}/>:<button type="button" className="report-file" key={file.id} disabled={opening===file.id} onClick={()=>{setError('');setOpening(file.id);void call<{url:string}>('reportOpen',{id:file.id}).then(r=>bridge.openExternal(r.url)).catch(e=>setError(errorText(e))).finally(()=>setOpening(null));}}>
     <span className="report-file-icon" aria-hidden="true">▤</span><span className="report-file-info"><strong>{file.title}</strong><span>{file.name.split('.').at(-1)?.toUpperCase()} · {file.size<1024 ? `${file.size} B` : `${(file.size/1024).toFixed(1)} KB`} · {time(file.created_at)}</span></span><span className="report-file-action">{opening===file.id?'打开中…':'打开文件 ›'}</span>
   </button>)}{error&&<p role="alert" className="error">{error}</p>}</div>;
 }

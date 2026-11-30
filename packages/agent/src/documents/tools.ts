@@ -12,6 +12,7 @@ export function documentTools(
   runId: string,
   writable: boolean,
   local?: LocalDocuments,
+  allowRepublishExisting = false,
 ): ToolDefinition[] {
   const call = async (path: string, body: object, signal?: AbortSignal) => {
     const r = await fetch(`${base}${path}`, {
@@ -214,11 +215,15 @@ export function documentTools(
         name: "document_publish",
         label: "发布文档附件",
         description:
-          "将文档发布到本次回复，供用户打开或下载。可传 artifact_id，或传当前资料库中通过其他工具生成的 path；不复制文件字节到回答。",
-        parameters: Type.Object({ ...source }),
+          "将文档或图片发布到本次回复末尾，供用户查看或下载。可传 artifact_id、历史消息图片（source_message_id + image_id），或当前资料库中通过其他工具生成的 path。单文件 HTML（.html/.htm）可在线预览，生成网页时将样式和交互脚本内嵌到同一文件，预览不启动项目服务或提供相邻资源文件；调用前应先在正文说明文件来源与要点，不复制文件字节到回答。",
+        parameters: Type.Object({
+          ...source,
+          source_message_id: Type.Optional(Type.String({ format: "uuid" })),
+          image_id: Type.Optional(Type.String({ format: "uuid" })),
+        }),
         execute: async (id, args: any, signal) => {
           let artifactId = args.artifact_id;
-          if (!artifactId && args.path && local) {
+          if (!artifactId && !args.image_id && args.path && local) {
             const bytes = await local.read(args.path);
             const name = args.path.replaceAll("\\", "/").split("/").at(-1);
             const saved = await call(
@@ -233,7 +238,9 @@ export function documentTools(
               "/agent/documents/publish",
               {
                 artifact_id: artifactId,
-                path: artifactId ? undefined : args.path,
+                source_message_id: args.source_message_id,
+                image_id: args.image_id,
+                path: artifactId || args.image_id ? undefined : args.path,
                 request_id: id,
               },
               signal,
@@ -242,5 +249,30 @@ export function documentTools(
         },
       },
     );
+  else if (allowRepublishExisting)
+    tools.push({
+      name: "document_publish",
+      label: "重发已有文件或图片",
+      description:
+        "将本智能体记忆或历史中已有的文件（artifact_id）或用户历史图片（source_message_id + image_id）重新附在本次回复末尾发给用户。仅支持重发已有合法引用，不能创建或写入新文件；调用前必须先在文字回复中说明文件来源、时间与已核实要点。",
+      parameters: Type.Object({
+        artifact_id: Type.Optional(Type.String({ format: "uuid" })),
+        source_message_id: Type.Optional(Type.String({ format: "uuid" })),
+        image_id: Type.Optional(Type.String({ format: "uuid" })),
+      }),
+      execute: async (id, args: any, signal) =>
+        result(
+          await call(
+            "/agent/documents/publish",
+            {
+              artifact_id: args.artifact_id,
+              source_message_id: args.source_message_id,
+              image_id: args.image_id,
+              request_id: id,
+            },
+            signal,
+          ),
+        ),
+    });
   return tools;
 }

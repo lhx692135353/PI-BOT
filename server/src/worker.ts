@@ -11,6 +11,7 @@ import { complete, recordUsage } from "./llm.js";
 
 import { claimExecution } from "./scheduling.js";
 import { maintainMemory } from "./memory-maintenance.js";
+import { indexPendingMemoryEmbeddings } from "./memory-embeddings.js";
 import { ObservationExporter } from "./langfuse-exporter.js";
 import { recordObservation } from "./observations.js";
 import {recordUi} from "./ui.js";
@@ -238,7 +239,9 @@ export class Worker {
             continue;
           }
         }
-        if (!this.compacting) this.compacting = this.compactOnce().then(did=>did||maintainMemory(this.db,this.s,this.id,true))
+        if (!this.compacting) this.compacting = this.compactOnce()
+          .then(did => did || maintainMemory(this.db, this.s, this.id, true))
+          .then(did => did || indexPendingMemoryEmbeddings(this.db, this.s).then((n) => n > 0))
           .catch(() => {}).finally(() => { this.compacting = undefined; });
       } catch {
         console.error("cloud worker cycle failed");

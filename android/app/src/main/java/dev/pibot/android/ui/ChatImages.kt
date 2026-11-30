@@ -12,22 +12,31 @@ import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.pibot.android.data.ChatImage
 import dev.pibot.android.data.MessageImage
 import dev.pibot.android.data.PiBotRepository
@@ -156,7 +165,53 @@ fun ChatPicture(image: ChatImage? = null, remote: MessageImage? = null, botId: S
         if (current != null) Image(current, image?.name ?: remote?.name, Modifier.fillMaxWidth().heightIn(max = 220.dp), contentScale = ContentScale.Fit)
         else Text(if (failed) "图片加载失败，点击重试" else "图片加载中…", color = Muted, modifier = Modifier.padding(8.dp))
     }
-    if (expanded && current != null) Dialog(onDismissRequest = { expanded = false }) {
-        Image(original ?: current, image?.name ?: remote?.name, Modifier.fillMaxWidth().clickable { expanded = false }, contentScale = ContentScale.Fit)
+    if (expanded && current != null) FullscreenImageDialog(
+        bitmap = original ?: current,
+        contentDescription = image?.name ?: remote?.name,
+        onDismiss = { expanded = false },
+    )
+}
+
+@Composable
+fun FullscreenImageDialog(bitmap: ImageBitmap, contentDescription: String?, onDismiss: () -> Unit) {
+    var scale by remember(bitmap) { mutableStateOf(1f) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(bitmap) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 4f)
+                    }
+                }
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = contentDescription,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(scaleX = scale, scaleY = scale),
+                contentScale = ContentScale.Fit,
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+            ) {
+                Text("关闭", color = Color.White)
+            }
+        }
     }
+}
+
+suspend fun decodeDataUrlBitmap(dataUrl: String): ImageBitmap? {
+    val comma = dataUrl.indexOf(',')
+    if (comma < 0) return null
+    val base64 = dataUrl.substring(comma + 1)
+    return runCatching { preview(ChatImage("图片", "image/png", base64)) }.getOrNull()
 }
