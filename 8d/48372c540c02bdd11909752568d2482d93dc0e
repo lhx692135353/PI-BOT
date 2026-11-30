@@ -1,0 +1,19 @@
+packages/markdown/tests/native-smoke.js
+  s_8c62e1362cc424::t_38e2a0935e4339 7-8,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d48372c540c02bdd11909752568d2482d93dc0e",
+  "prompts": {},
+  "sessions": {
+    "s_8c62e1362cc424": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8b2d5c55-5f21-4c91-8067-69a0ed77b9be",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
