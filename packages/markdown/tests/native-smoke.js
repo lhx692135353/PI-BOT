@@ -4,6 +4,8 @@ window.piBotMathSmoke = async function (payload) {
   try {
     for (let i = 0; i < 150 && document.querySelectorAll('.katex').length < 6; i++) await pause();
     await document.fonts.ready;
+    await document.fonts.load('16px KaTeX_Main').catch(() => {});
+    for (let i = 0; i < 50 && !document.fonts.check('16px KaTeX_Main'); i++) await pause();
     const root = document.querySelector('.pi-markdown');
     if (!root) throw new Error('Markdown root missing');
     const count = root.querySelectorAll('.katex').length;
@@ -22,6 +24,7 @@ window.piBotMathSmoke = async function (payload) {
     await pause();
     const frozen = root.textContent === before;
     selection.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
     for (let i = 0; i < 50 && !root.textContent.includes('更新'); i++) await pause();
     const resumed = root.textContent.includes('更新');
     window.piBotUi.receive(payload);
