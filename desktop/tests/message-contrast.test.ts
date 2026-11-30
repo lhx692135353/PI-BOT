@@ -51,7 +51,12 @@ test('iOS Iron Man links, quotes, code and timestamps pass AA and refresh on ski
 });
 
 test('mobile Web computed styles pass AA for default/Iron Man, light/dark', { skip: !process.env.PI_BOT_TEST_BROWSER }, async () => {
-  const browser = await chromium.launch({ headless: true, ...(process.env.PI_BOT_TEST_BROWSER === 'chrome' ? { channel: 'chrome' } : {}) });
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.PI_BOT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.PI_BOT_CHROMIUM_EXECUTABLE }
+      : { channel: process.env.PI_BOT_TEST_BROWSER === 'chrome' ? 'chrome' : 'chromium' }),
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.setContent(`<style>${css}</style><div class="msg user"><div class="bubble">用户文字 https://example.com &gt; 引用 \`代码\`</div><div class="meta">12:34</div></div><div class="msg bot"><div class="bubble markdown"><a href="#">链接</a><blockquote>引用</blockquote><code>代码</code><pre>代码块</pre></div></div>`);
