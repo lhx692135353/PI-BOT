@@ -45,7 +45,9 @@ private struct NativeSelectableText: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    private var key: String { "\(markdown)|\(size)|\(color.hashValue)|\(text)" }
+    private var key: String {
+        "\(markdown)|\(size)|\(color.hashValue)|\(UIColor(Palette.codeBackground).hashValue)|\(UIColor(Palette.muted).hashValue)|\(text)"
+    }
 
     /// Measuring may happen before `updateUIView`, so both share one cached rendering.
     private func attributed(_ coordinator: Coordinator) -> NSAttributedString {
@@ -69,13 +71,15 @@ private struct NativeSelectableText: UIViewRepresentable {
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
         view.adjustsFontForContentSizeCategory = true
-        view.linkTextAttributes = [.foregroundColor: UIColor(Palette.accent), .underlineStyle: NSUnderlineStyle.single.rawValue]
+        view.linkTextAttributes = [.foregroundColor: UIColor(Palette.messageLink), .underlineStyle: NSUnderlineStyle.single.rawValue]
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.required, for: .vertical)
         return view
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
+        // UIKit link attributes must follow skin changes even when text is unchanged.
+        view.linkTextAttributes = [.foregroundColor: UIColor(Palette.messageLink), .underlineStyle: NSUnderlineStyle.single.rawValue]
         let coordinator = context.coordinator
         coordinator.selectionChanged = selectionChanged
         guard view.selectedRange.length == 0 else { return }
