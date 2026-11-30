@@ -1,0 +1,19 @@
+desktop/tests/message-contrast.test.ts
+  s_8c62e1362cc424::t_66c7a35af4eff5 54-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "00a9a32464aaa6628aaef83560ca68b08aecd8dc",
+  "prompts": {},
+  "sessions": {
+    "s_8c62e1362cc424": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8b2d5c55-5f21-4c91-8067-69a0ed77b9be",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
