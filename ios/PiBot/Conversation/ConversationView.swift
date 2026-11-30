@@ -43,15 +43,19 @@ struct ConversationView: View {
         .task(id: botId) {
             reachedBottom = false; settling = false; firstRow = nil; olderError = nil
             historyLoad = HistoryLoadState()
+            store.activeBotId = botId
             store.hydrate(botId)
             await load()
+        }
+        .onDisappear {
+            if store.activeBotId == botId { store.activeBotId = nil }
         }
         .task(id: historyLoad.requestID) {
             guard let requestID = historyLoad.requestID else { return }
             do {
-                try await Task.sleep(nanoseconds: 200_000_000)
+                try await Task.sleep(nanoseconds: 50_000_000)
                 historyLoad.reveal(requestID)
-                try await Task.sleep(nanoseconds: 4_800_000_000)
+                try await Task.sleep(nanoseconds: 4_950_000_000)
                 historyLoad.markSlow(requestID)
             } catch { /* Leaving the conversation or completing the request cancels the timer. */ }
         }
@@ -73,9 +77,9 @@ struct ConversationView: View {
         let requestID = historyLoad.begin()
         let requestedBotId = botId
         do {
-            try await store.refreshBot(requestedBotId)
-            try Task.checkCancellation()
-            try await store.loadTail(requestedBotId)
+            async let botTask: Void = store.refreshBot(requestedBotId)
+            async let tailTask: Void = store.loadTail(requestedBotId)
+            _ = try await (botTask, tailTask)
             try Task.checkCancellation()
             historyLoad.finish(requestID)
         } catch {

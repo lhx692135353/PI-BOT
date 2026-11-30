@@ -8,6 +8,10 @@ import dev.pibot.android.face.moodFor
 import dev.pibot.android.face.sleepLabel
 import java.time.Instant
 
+const val PENDING_MESSAGE_PREFIX = "pending:"
+
+val Message.isPending: Boolean get() = id.startsWith(PENDING_MESSAGE_PREFIX)
+
 /** One bot's loaded timeline: messages in `seq` order, plus whether older pages exist. */
 data class Timeline(val messages: List<Message> = emptyList(), val hasMore: Boolean = false, val loaded: Boolean = false) {
     /** Union by id (newer copies win), ordered by seq. */
@@ -18,14 +22,31 @@ data class Timeline(val messages: List<Message> = emptyList(), val hasMore: Bool
         return copy(messages = byId.values.sortedBy { it.seq }, hasMore = hasMore, loaded = true)
     }
 
-    /** The newest page. One that cannot reach what is shown replaces it, so no gap is ever displayed. */
+    /** Appends optimistic placeholder messages while a send request is in flight, without marking history loaded. */
+    fun appendOptimistic(optimistic: List<Message>): Timeline {
+        val byId = LinkedHashMap<String, Message>()
+        for (m in messages) byId[m.id] = m
+        for (m in optimistic) byId[m.id] = m
+        return copy(messages = byId.values.sortedBy { it.seq })
+    }
+
+    /** Removes optimistic placeholders and optionally merges confirmed server messages. */
+    fun settleOptimistic(removeIds: Set<String>, confirmed: List<Message> = emptyList()): Timeline {
+        val kept = messages.filterNot { it.id in removeIds }
+        if (confirmed.isEmpty()) return copy(messages = kept)
+        return copy(messages = kept).merge(confirmed)
+    }
+
+    /** The newest page. One that cannot reach what is shown replaces it, so no gap is ever displayed. Pending optimistic messages are preserved until settled. */
     fun mergeTail(page: List<Message>, pageHasMore: Boolean): Timeline {
+        val pending = messages.filter { it.isPending }
+        val settled = messages.filterNot { it.isPending }
         val first = page.firstOrNull()
-        val newest = messages.lastOrNull()
-        if (messages.isEmpty() || (pageHasMore && first != null && newest != null && first.seq > newest.seq)) {
-            return Timeline(page.sortedBy { it.seq }, pageHasMore, loaded = true)
+        val newest = settled.lastOrNull()
+        if (settled.isEmpty() || (pageHasMore && first != null && newest != null && first.seq > newest.seq)) {
+            return Timeline((page + pending).sortedBy { it.seq }, pageHasMore, loaded = true)
         }
-        return merge(page, if (first != null && first.seq <= messages.first().seq) pageHasMore else hasMore)
+        return merge(page, if (first != null && first.seq <= settled.first().seq) pageHasMore else hasMore)
     }
 
     /** An older page requested before [beforeId]; ignored when the timeline was replaced while it loaded. */

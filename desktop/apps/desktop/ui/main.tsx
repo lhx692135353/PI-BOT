@@ -9,7 +9,7 @@ import { uniqueById } from './unique.js';
 import { bridge, call, errorText } from './bridge.js';
 import { BotEditor } from './editor.js';
 import { Timeline } from './timeline.js';
-import { applyStream, clearTimelines, mergeOlder, mergeTail, readTimeline, writeTimeline, type TimelinePage } from './timeline-cache.js';
+import { appendOptimistic, applyStream, clearTimelines, mergeOlder, mergeTail, readBots, readTimeline, settleOptimistic, writeBots, writeTimeline, type TimelinePage } from './timeline-cache.js';
 import { BotListItem } from './bot-list-item.js';
 import { ClientUpdates } from './client-updates.js';
 import { SavedAuthorizations } from './saved-authorizations.js';
@@ -244,6 +244,7 @@ function App() {
   const [service, setService] = useState(false);
   const [account, setAccount] = useState<AccountState | null>(null);
   const [bots, setBots] = useState<Bot[]>([]);
+  const [botsLoaded, setBotsLoaded] = useState(false);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [devices,setDevices] = useState<Device[]>([]);
   const [cloud,setCloud] = useState<CloudComputer | null>(null);
@@ -277,9 +278,11 @@ function App() {
     try {
       const r = await call<{ bots: Bot[]; devices: Device[]; cloud_computer?: CloudComputer | null }>('bots');
       if (request !== botsRequest.current) return;
+      const ordered = orderBots(r.bots);
       setDevices(uniqueById(r.devices ?? []));
       setCloud(r.cloud_computer ?? null);
-      setBots(orderBots(r.bots)); setLoadError('');
+      setBots(ordered); setBotsLoaded(true); setLoadError('');
+      if (shownUser.current) writeBots(shownUser.current, ordered);
       setSelected(s => (s && r.bots.some(b => b.id === s) ? s : r.bots[0]?.id ?? null));
     } catch (e) { if (request === botsRequest.current) setLoadError(errorText(e)); }
     finally { botsInFlight.current--; }
@@ -306,8 +309,18 @@ function App() {
       clearTimelines(shownUser.current);
       setPages({});
       savedPages.current = {};
+      setBots([]);
+      setBotsLoaded(false);
     }
     shownUser.current = userId;
+    if (userId) {
+      const cachedBots = readBots(userId);
+      if (cachedBots?.length) {
+        const ordered = orderBots(cachedBots);
+        setBots(ordered);
+        setSelected(s => (s && ordered.some(b => b.id === s) ? s : ordered[0]?.id ?? null));
+      }
+    }
   }, [userId]);
   useEffect(() => {
     if (!userId) return;
@@ -446,28 +459,44 @@ function App() {
               <button type="button" className="ghost icon-button" title="打开手机预览" aria-label="打开手机预览" onClick={() => setPhoneTarget({ botId: bot.id, deviceId: null })}><Icon name="phone" /></button>
               <button type="button" className={`ghost icon-button${inspector ? ' selected' : ''}`} title={inspector ? '收起资料面板' : '打开目标和资料库'} aria-label={inspector ? '收起资料面板' : '打开目标和资料库'} aria-expanded={inspector} onClick={() => setInspector(open => !open)}><Icon name="panel" /></button>
             </header>
-            <Timeline bot={bot} messages={page?.messages ?? []} hasMore={page?.hasMore ?? false} mood={botMood(bot, activities[bot.id], now)} online={online} onLoadMore={() => loadMore(bot.id)} onOpenBot={id => { if (bots.some(b => b.id === id)) setSelected(id); }} onSent={sent => {
-              setPages(p => {
-                const old = p[bot.id];
-                const byId = new Map((old?.messages ?? []).map(m => [m.id, m]));
-                for (const m of sent.messages) byId.set(m.id, m);
-                return { ...p, [bot.id]: { messages: [...byId.values()].sort((a, b) => a.seq - b.seq), hasMore: old?.hasMore ?? sent.has_more } };
-              });
-            }} />
+            <Timeline
+              bot={bot}
+              messages={page?.messages ?? []}
+              hasMore={page?.hasMore ?? false}
+              loading={page === undefined && online}
+              mood={botMood(bot, activities[bot.id], now)}
+              online={online}
+              onLoadMore={() => loadMore(bot.id)}
+              onOpenBot={id => { if (bots.some(b => b.id === id)) setSelected(id); }}
+              onOptimistic={(botId, pending) => {
+                setPages(p => ({ ...p, [botId]: appendOptimistic(p[botId], pending) }));
+              }}
+              onSent={(sent, removeIds) => {
+                setPages(p => ({ ...p, [bot.id]: settleOptimistic(p[bot.id], removeIds ?? [], sent.messages, sent.has_more) }));
+              }}
+              onSendFailed={(botId, removeIds) => {
+                setPages(p => ({ ...p, [botId]: settleOptimistic(p[botId], removeIds) }));
+              }}
+            />
           </>
         ) : (
           <div className="empty">
-            <PiBot avatar={ORANGE} mood={online ? 'celebrate' : 'sleeping'} size={180} followPointer />
-            {online ? (
+            <PiBot avatar={ORANGE} mood={online && botsLoaded ? 'celebrate' : 'sleeping'} size={180} followPointer />
+            {!online ? (
+              <>
+                <h2>正在连接服务器</h2>
+                <p className="muted">连上之后这里会出现你的 Bot。资料库里的文件一直在文件管理器里：{account.libraryRoot ?? '~/pi-bot'}</p>
+              </>
+            ) : !botsLoaded ? (
+              <>
+                <h2>正在加载智能体…</h2>
+                <p className="muted">正在从服务器同步你的 Bot 列表，请稍候。</p>
+              </>
+            ) : (
               <>
                 <h2>创建你的第一个 Bot</h2>
                 <p className="muted">每个 Bot 有自己的性格、长期记忆和资料库。它们会在这台电脑上帮你整理资料、写文件、跑命令。</p>
                 <button className="primary" onClick={() => setEditor('new')}>新建 Bot</button>
-              </>
-            ) : (
-              <>
-                <h2>正在连接服务器</h2>
-                <p className="muted">连上之后这里会出现你的 Bot。资料库里的文件一直在文件管理器里：{account.libraryRoot ?? '~/pi-bot'}</p>
               </>
             )}
           </div>

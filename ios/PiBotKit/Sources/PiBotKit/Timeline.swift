@@ -1,5 +1,11 @@
 import Foundation
 
+public let pendingMessagePrefix = "pending:"
+
+public extension Message {
+    var isPending: Bool { id.hasPrefix(pendingMessagePrefix) }
+}
+
 /// One bot's loaded timeline: messages in `seq` order, plus whether older pages exist.
 public struct Timeline: Hashable, Sendable {
     public var messages: [Message]
@@ -24,12 +30,40 @@ public struct Timeline: Hashable, Sendable {
         return Timeline(messages: merged, hasMore: hasMore ?? self.hasMore, loaded: true)
     }
 
-    /// The newest page. One that cannot reach what is shown replaces it, so no gap is ever displayed.
-    public func mergeTail(_ page: [Message], hasMore pageHasMore: Bool) -> Timeline {
-        if let first = page.first, let newest = messages.last, pageHasMore, first.seq > newest.seq {
-            return Timeline(messages: page.sorted { $0.seq < $1.seq }, hasMore: true, loaded: true)
+    /// Appends optimistic placeholder messages while a send request is in flight, without marking history loaded.
+    public func appendOptimistic(_ optimistic: [Message]) -> Timeline {
+        var order: [String] = []
+        var byId: [String: Message] = [:]
+        for m in messages + optimistic {
+            if byId[m.id] == nil { order.append(m.id) }
+            byId[m.id] = m
         }
-        guard let oldest = messages.first else { return Timeline().merge(page, hasMore: pageHasMore) }
+        let merged = order.compactMap { byId[$0] }.enumerated().sorted { a, b in
+            a.element.seq != b.element.seq ? a.element.seq < b.element.seq : a.offset < b.offset
+        }.map(\.element)
+        return Timeline(messages: merged, hasMore: hasMore, loaded: loaded)
+    }
+
+    /// Removes optimistic placeholders and optionally merges confirmed server messages.
+    public func settleOptimistic(removing ids: Set<String>, confirmed: [Message] = []) -> Timeline {
+        let kept = messages.filter { !ids.contains($0.id) }
+        if confirmed.isEmpty {
+            return Timeline(messages: kept, hasMore: hasMore, loaded: loaded)
+        }
+        return Timeline(messages: kept, hasMore: hasMore, loaded: loaded).merge(confirmed)
+    }
+
+    /// The newest page. One that cannot reach what is shown replaces it, so no gap is ever displayed.
+    /// Pending optimistic messages are always preserved until settled.
+    public func mergeTail(_ page: [Message], hasMore pageHasMore: Bool) -> Timeline {
+        let pending = messages.filter(\.isPending)
+        let settled = messages.filter { !$0.isPending }
+        if let first = page.first, let newest = settled.last, pageHasMore, first.seq > newest.seq {
+            return Timeline(messages: (page + pending).sorted { $0.seq < $1.seq }, hasMore: true, loaded: true)
+        }
+        guard let oldest = settled.first else {
+            return Timeline(messages: pending, hasMore: pageHasMore, loaded: true).merge(page, hasMore: pageHasMore)
+        }
         if let first = page.first, first.seq <= oldest.seq { return merge(page, hasMore: pageHasMore) }
         return merge(page)
     }

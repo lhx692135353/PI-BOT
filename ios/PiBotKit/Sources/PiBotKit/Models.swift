@@ -179,7 +179,7 @@ public struct Model: Decodable, Hashable, Identifiable, Sendable {
 
 public let activeRunStatuses: Set<String> = ["queued", "running", "waiting_approval"]
 
-public struct Run: Decodable, Hashable, Sendable {
+public struct Run: Codable, Hashable, Sendable {
     public var id: String
     public var botId: String
     public var status: String
@@ -202,7 +202,7 @@ public struct Run: Decodable, Hashable, Sendable {
     public var active: Bool { activeRunStatuses.contains(status) }
 }
 
-public struct LastMessage: Decodable, Hashable, Sendable {
+public struct LastMessage: Codable, Hashable, Sendable {
     public var role: String
     public var preview: String
     public var status: String
@@ -214,7 +214,7 @@ public struct LastMessage: Decodable, Hashable, Sendable {
     }
 }
 
-public struct Approval: Decodable, Hashable, Identifiable, Sendable {
+public struct Approval: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var runId: String
     public var botId: String
@@ -282,7 +282,7 @@ public struct AuthorizationLog: Decodable, Hashable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey { case id, action, target, operation, resource, createdAt = "created_at" }
 }
 
-public struct BotActivity: Decodable, Hashable, Sendable {
+public struct BotActivity: Codable, Hashable, Sendable {
     public var status: String?
     public var tool: String?
     public var summary: String?
@@ -342,7 +342,7 @@ public struct AgentTaskRef: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-public struct Bot: Decodable, Hashable, Identifiable, Sendable {
+public struct Bot: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var slug: String

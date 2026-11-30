@@ -3,7 +3,11 @@ package dev.pibot.android.ui
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import dev.pibot.android.domain.isPending
 import dev.pibot.android.domain.liveReplySegments
+import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
@@ -161,7 +165,14 @@ fun TimelineScreen(
 
     LaunchedEffect(botId) {
         repository.hydrate(botId)
-        runCatching { repository.refreshBot(botId); repository.loadTail(botId) }.onFailure { error = errorText(it) }
+        runCatching {
+            coroutineScope {
+                val botJob = async { repository.refreshBot(botId) }
+                val tailJob = async { repository.loadTail(botId) }
+                botJob.await()
+                tailJob.await()
+            }
+        }.onFailure { error = errorText(it) }
     }
     val current = bot
     if (current == null) {
@@ -312,6 +323,17 @@ fun TimelineScreen(
                         }
                         if (displayTimeline.loaded && displayTimeline.messages.isEmpty()) {
                             item { Intro(current) }
+                        } else if (!displayTimeline.loaded && displayTimeline.messages.isEmpty()) {
+                            item(key = "initial-loading") {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Muted)
+                                    Text("正在加载对话…", color = Muted, fontSize = 13.sp)
+                                }
+                            }
                         }
                     }
                     if (farFromBottom) {
@@ -468,13 +490,14 @@ private fun MessageItem(message: Message, onOpenBot: (String) -> Unit, repositor
                     }
                     Spacer(Modifier.height(6.dp))
                 }
+                val pending = message.isPending
                 if (user && message.content.isNotBlank() || !user && (showContent || message.liveReplySegments.isEmpty())) {
                     when {
                         message.content.isNotBlank() -> CopyableMessage(
-                            text = message.content, modifier = bubble,
+                            text = message.content, modifier = if (pending) bubble.alpha(0.78f) else bubble,
                             markdown = !user, color = if (user) Color.White else Ink,
                         )
-                        message.status == "running" -> Box(bubble) { Text("…", color = Muted) }
+                        message.status == "running" -> Box(bubble) { Text("思考中…", color = Muted) }
                         message.status == "cancelled" -> Box(bubble) { Text("已停止", color = Muted) }
                     }
                 }
@@ -516,12 +539,16 @@ private fun MessageItem(message: Message, onOpenBot: (String) -> Unit, repositor
                     })
                 }
                 Spacer(Modifier.height(3.dp))
-                val note = when (message.status) {
-                    "failed" -> "失败"
-                    "cancelled" -> "已停止"
-                    else -> null
+                if (pending) {
+                    if (user) Text("发送中…", fontSize = 11.sp, color = Muted)
+                } else {
+                    val note = when (message.status) {
+                        "failed" -> "失败"
+                        "cancelled" -> "已停止"
+                        else -> null
+                    }
+                    if (message.liveReplySegments.isEmpty() || note != null) Text(listOfNotNull((dayLabel(message.createdAt) + " " + clockTime(message.createdAt)).takeIf { message.liveReplySegments.isEmpty() }, note).joinToString(" · "), fontSize = 11.sp, color = if (message.status == "failed") Danger else Muted)
                 }
-                if (message.liveReplySegments.isEmpty() || note != null) Text(listOfNotNull((dayLabel(message.createdAt) + " " + clockTime(message.createdAt)).takeIf { message.liveReplySegments.isEmpty() }, note).joinToString(" · "), fontSize = 11.sp, color = if (message.status == "failed") Danger else Muted)
             }
         }
     }
@@ -680,20 +707,26 @@ private fun Composer(botId: String, botName: String, text: String, onTextChange:
     fun send(value: String) {
         val draft = currentText
         val attachments = images
-        if (attachments.size + documentIds.size > MAX_MESSAGE_ATTACHMENTS) { imageError = ATTACHMENT_LIMIT_HINT; return }
+        val docs = documentIds
+        if (attachments.size + docs.size > MAX_MESSAGE_ATTACHMENTS) { imageError = ATTACHMENT_LIMIT_HINT; return }
         val targetBot = botId
-        if ((value.isNotEmpty() || attachments.isNotEmpty() || documentIds.isNotEmpty()) && !sending && !reading && pendingCount() == 0) {
-            if (retryText != value || retryImages != attachments || retryDocuments != documentIds) { retryText = value; retryImages = attachments; retryDocuments = documentIds; requestId = java.util.UUID.randomUUID().toString() }
+        if ((value.isNotEmpty() || attachments.isNotEmpty() || docs.isNotEmpty()) && !sending && !reading && pendingCount() == 0) {
+            if (retryText != value || retryImages != attachments || retryDocuments != docs) { retryText = value; retryImages = attachments; retryDocuments = docs; requestId = java.util.UUID.randomUUID().toString() }
+            val sentRequestId = requestId
             sending = true
+            if (currentText == draft) onTextChange("")
+            images = emptyList()
+            documentIds = emptyList()
             scope.launch {
                 try {
-                    if (onSend(value, requestId, attachments, retryDocuments) && currentBotId == targetBot) {
-                        if (currentText == draft) onTextChange("")
-                        images = emptyList()
-                        documentIds = emptyList()
+                    if (onSend(value, sentRequestId, attachments, docs) && currentBotId == targetBot) {
                         retryDocuments = emptyList()
                         retryImages = emptyList()
                         retryText = ""
+                    } else if (currentBotId == targetBot) {
+                        if (currentText.isEmpty()) onTextChange(draft)
+                        if (images.isEmpty()) images = attachments
+                        if (documentIds.isEmpty()) documentIds = docs
                     }
                 } finally { if (currentBotId == targetBot) sending = false }
             }
