@@ -7,3 +7,8 @@ export function command(
   signal: AbortSignal,
   env?: NodeJS.ProcessEnv,
 ): Promise<{ exit_code: number | null; timed_out: boolean; cancelled: boolean; output: string }>;
+export function searchFiles(
+  dir: string,
+  args: { pattern?: string; path?: string; glob?: string },
+  signal?: AbortSignal,
+): Promise<{ matches: string[] }>;
