@@ -30,6 +30,15 @@ export function remoteTools(
       }),
     ],
     [
+      "search_files",
+      "在云端资料库目录中按正则搜索文件内容，可用 glob 过滤文件名（如 **/*.md）。返回最多 100 条匹配。资料库以外的路径需要先获批准",
+      Type.Object({
+        pattern: Type.String({ minLength: 1, maxLength: 500 }),
+        path: opt(str()),
+        glob: opt(Type.String({ maxLength: 200 })),
+      }),
+    ],
+    [
       "edit_file",
       "精确替换云端文件中的唯一原文",
       Type.Object({

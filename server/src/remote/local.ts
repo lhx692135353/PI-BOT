@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { SFTPWrapper } from "ssh2";
-import { command, realPath, resolvePath } from "../../remote-guest/core.mjs";
+import { command, realPath, resolvePath, searchFiles } from "../../remote-guest/core.mjs";
 import type { RemoteConnection } from "./transport.js";
 
 export const LOCAL_CAPABILITIES = ["shell", "files", "preflight-v1"];
@@ -68,9 +68,10 @@ export function connectLocal(base: string): RemoteConnection {
       }
       case "read_file": {
         const p = await file(a.path), s = await fs.stat(p);
+        if (!s.isFile()) throw new Error("不是文件");
         if (s.size > 4_000_000) throw new Error("文本过大，请下载后处理");
         const b = await fs.readFile(p);
-        if (b.includes(0)) throw new Error("二进制文件请下载");
+        if (b.includes(0)) throw new Error("这是二进制文件，不能按文本读取");
         const content = b.toString("utf8").split("\n").slice((a.offset || 1) - 1, (a.offset || 1) - 1 + (a.limit || 2000)).join("\n");
         return { content: content.slice(0, 262144), truncated: content.length > 262144 };
       }
@@ -86,10 +87,13 @@ export function connectLocal(base: string): RemoteConnection {
         const p = await file(a.path), content = await fs.readFile(p, "utf8");
         if (!a.old_text) throw new Error("old_text 不能为空");
         const count = content.split(a.old_text).length - 1;
-        if (!count || (count > 1 && !a.replace_all)) throw new Error("原文不匹配或不唯一");
+        if (!count) throw new Error("找不到 old_text，请先读取文件确认原文");
+        if (count > 1 && !a.replace_all) throw new Error(`old_text 出现了 ${count} 次，请提供更多上下文使其唯一，或设置 replace_all`);
         await fs.writeFile(p, a.replace_all ? content.split(a.old_text).join(a.new_text) : content.replace(a.old_text, () => a.new_text));
         return { path: p };
       }
+      case "search_files":
+        return searchFiles(await file(a.path), a, signal);
       case "run_command":
         return command(a.command, await file(a.cwd), Math.min(600, Math.max(1, a.timeout_seconds || 120)) * 1000, signal, commandEnv());
       case "upload": {

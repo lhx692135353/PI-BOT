@@ -22,8 +22,13 @@ const GUEST_UPLOAD_LIMIT = 4_000_000;
 const uuid = z.string().uuid(),
   path = z.string().min(1).max(2000),
   empty = z.object({});
-const args: Record<string, z.ZodType> = {
+export const remoteActionArgs: Record<string, z.ZodType> = {
   list_files: z.object({ path: path.optional() }),
+  search_files: z.object({
+    pattern: z.string().min(1).max(500),
+    path: path.optional(),
+    glob: z.string().max(200).optional(),
+  }),
   read_file: z.object({
     path,
     offset: z.number().int().positive().optional(),
@@ -90,7 +95,7 @@ const mutation = (action: string, a: any) =>
   (action === "browser" && !["read", "tabs", "screenshot"].includes(a.op));
 export async function remoteOperation(ctx: Context) {
   const body = ctx.body,
-    schema = args[body.action];
+    schema = remoteActionArgs[body.action];
   if (!schema) fail(422, "未知云端操作");
   const parsed = schema.safeParse(body.args);
   if (!parsed.success) fail(422, "操作参数无效");
@@ -225,7 +230,7 @@ export async function remoteOperation(ctx: Context) {
             summary: JSON.stringify(a).slice(0, 2000),
           }),
         );
-      const operation: Access = ['read_file','list_files','artifact'].includes(body.action) ? 'read' : ['write_file','edit_file'].includes(body.action) ? 'write' : 'execute';
+      const operation: Access = ['read_file','list_files','search_files','artifact'].includes(body.action) ? 'read' : ['write_file','edit_file'].includes(body.action) ? 'write' : 'execute';
       const approved = await ctx.db.tx(async tx => {
         const current = await callerRun(tx,ctx.user.user_id,ctx.llm!,run.run_id);
         const once = await tx.rows("SELECT detail FROM approvals WHERE run_id=$1 AND status='approved' AND COALESCE(detail->>'remembered','false') <> 'true'",[run.run_id]);

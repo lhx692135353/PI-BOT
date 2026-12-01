@@ -65,3 +65,62 @@ export function command(command, cwd, timeout, signal, env = process.env) {
     });
   });
 }
+const SKIP = new Set([".git", "node_modules", ".DS_Store", ".Trash"]);
+function globRegex(glob) {
+  return new RegExp(
+    "^" +
+      glob
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*\*\/?/g, "\u0000")
+        .replace(/\*/g, "[^/]*")
+        .replace(/\?/g, "[^/]")
+        .replace(/\u0000/g, ".*") +
+      "$",
+  );
+}
+/** Same limits as the device library search: 5000 files, 1 MiB each, 100 hits. */
+export async function searchFiles(dir, args, signal) {
+  const pattern = typeof args.pattern === "string" ? args.pattern : "";
+  if (!pattern || pattern.length > 500) throw new Error("搜索表达式无效");
+  if (signal?.aborted) throw new Error("操作已取消");
+  let regex;
+  try {
+    regex = new RegExp(pattern, "i");
+  } catch {
+    regex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  }
+  const glob = typeof args.glob === "string" ? args.glob.slice(0, 200) : "";
+  const filter = glob ? globRegex(glob) : null;
+  const hits = [];
+  const budget = { files: 5000 };
+  const walk = async (current) => {
+    if (signal?.aborted) throw new Error("操作已取消");
+    const entries = await fs.readdir(current, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (hits.length >= 100) return false;
+      if (SKIP.has(entry.name) || budget.files <= 0) continue;
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        if (!(await walk(full))) return false;
+      } else if (entry.isFile()) {
+        budget.files -= 1;
+        const rel = path.relative(dir, full).split(path.sep).join("/");
+        if (filter && !filter.test(rel) && !filter.test(entry.name)) continue;
+        if (regex.test(rel)) hits.push(`${rel}（文件名匹配）`);
+        if (hits.length >= 100) return false;
+        const info = await fs.stat(full).catch(() => null);
+        if (!info || info.size > 1_000_000) continue;
+        const buffer = await fs.readFile(full).catch(() => null);
+        if (!buffer || buffer.subarray(0, 8000).includes(0)) continue;
+        const lines = buffer.toString("utf8").split("\n");
+        for (let i = 0; i < lines.length && hits.length < 100; i++) {
+          if (regex.test(lines[i]))
+            hits.push(`${rel}:${i + 1}: ${lines[i].trim().slice(0, 200)}`);
+        }
+      }
+    }
+    return hits.length < 100;
+  };
+  await walk(dir);
+  return { matches: hits };
+}
