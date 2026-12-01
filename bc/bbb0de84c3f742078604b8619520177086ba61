@@ -1,0 +1,191 @@
+ios/PiBot/Conversation/MessageRow.swift
+  s_e285517652c47b::t_d4f465ebee4a57 91
+  s_e285517652c47b::t_734703a52bff44 12
+  s_e285517652c47b::t_75f129dd95b32f 1
+  s_e285517652c47b::t_7cbd01f800270e 236-254
+  s_e285517652c47b::t_14f23c561e31a6 85
+desktop/apps/desktop/ui/timeline.tsx
+  s_e285517652c47b::t_4f9faae79f6658 20
+  s_e285517652c47b::t_ee2f473d74118a 482
+  s_e285517652c47b::t_1b038f61803f3d 119,125,127,131-139
+  s_e285517652c47b::t_3ee807e0f8b7a5 410-415,417,419-434
+  s_e285517652c47b::t_970e019f46d9a2 511
+  s_e285517652c47b::t_0333d21e21171c 509
+  s_e285517652c47b::t_788c19fc531291 515-523
+  s_e285517652c47b::t_5e5ee7143141ff 438-439
+  s_e285517652c47b::t_681683e9be80b9 467
+  s_e285517652c47b::t_cb6a45715367e3 416,418
+  s_e285517652c47b::t_6a1206e594eaa0 140-141
+ios/PiBotKit/Sources/PiBotKit/ServerURL.swift
+  s_e285517652c47b::t_36d9d4699e2423 25-32
+ios/PiBotKit/Sources/PiBotKit/Models.swift
+  s_e285517652c47b::t_c20953ea5ecca7 547
+  s_e285517652c47b::t_ceec20c973ec61 155,157,164
+  s_e285517652c47b::t_39933b38523c3a 508-513
+  s_e285517652c47b::t_deb12a3cb42b94 533
+  s_e285517652c47b::t_754bbb3d8fbfb3 540
+  s_e285517652c47b::t_58e922dfb40c89 571
+ios/PiBotKit/Sources/PiBotKit/AppStore.swift
+  s_e285517652c47b::t_0ff530a6f1f7a9 133
+  s_e285517652c47b::t_f6de4477759c41 138-146
+  s_e285517652c47b::t_f552b2fe1ee659 115
+  s_e285517652c47b::t_57b3acfe38083a 33
+  s_e285517652c47b::t_5907db15f6079a 137
+server/src/meeting-asr-tencent.ts
+  s_e285517652c47b::t_b23c462e4af7eb 1-114,116-123
+  s_e285517652c47b::t_e4e810ea2ae444 115
+admin/src/main.tsx
+  s_e285517652c47b::t_419c8ce37f2a28 18
+  s_e285517652c47b::t_2ad66cdc6646ea 854
+  s_e285517652c47b::t_ee4e886c0bfde4 9
+  s_e285517652c47b::t_41377ea8f537be 11
+ios/PiBotKit/Sources/PiBotKit/API.swift
+  s_e285517652c47b::t_c2dfca5377011e 141-160
+server/src/migrate.ts
+  s_e285517652c47b::t_400f4641fda63e 11
+desktop/apps/desktop/ui/main.tsx
+  s_e285517652c47b::t_81cf4b4e48f5a9 468
+  s_e285517652c47b::t_05b4b020c50621 247-248
+  s_e285517652c47b::t_039d4095e477c3 22
+  s_e285517652c47b::t_68d21d44271d54 363-366
+  s_e285517652c47b::t_313acc2890438c 249-250
+server/migrations/0039-meeting-asr.sql
+  s_e285517652c47b::t_c15282ff6810fb 1-24
+server/src/routes.ts
+  s_e285517652c47b::t_7214b5e23b3234 34
+  s_e285517652c47b::t_3571f16eb498df 606,609-613,615-619
+  s_e285517652c47b::t_d4bbfdf809c1a5 607
+  s_e285517652c47b::t_fba3b951827de5 3
+  s_e285517652c47b::t_4f69114d47b586 608
+  s_e285517652c47b::t_0cf2221e9b066a 32
+  s_e285517652c47b::t_98481f9f10ea97 614
+  s_e285517652c47b::t_289d9a60b34162 633
+  s_e285517652c47b::t_191bead91cedb5 605,1007-1018
+  s_e285517652c47b::t_9dfec634bb30a8 2
+  s_e285517652c47b::t_a38bd0637a63ce 475
+  s_e285517652c47b::t_0ba4185fabd48c 620-632,634-637
+desktop/apps/desktop/src/main.ts
+  s_e285517652c47b::t_509fa89d55c942 200-206
+  s_e285517652c47b::t_c28a9eb3133ed7 6
+desktop/apps/desktop/ui/style.css
+  s_e285517652c47b::t_e908ffad5bdf9c 243-244
+desktop/apps/desktop/ui/attachment-menu.tsx
+  s_e285517652c47b::t_572ae5cbe4e945 4
+  s_e285517652c47b::t_f51dcc77c83082 48-49
+server/src/streams.ts
+  s_e285517652c47b::t_7cfb2a797aed21 19-20
+  s_e285517652c47b::t_db0829b8cc52ee 3
+android/app/src/main/java/dev/pibot/android/data/PiBotRepository.kt
+  s_e285517652c47b::t_27e27b7fd81248 273-282
+  s_e285517652c47b::t_7c9e4d133ef5ef 126-127
+  s_e285517652c47b::t_11ce6aa06cedb2 191
+server/tests/meeting-asr.test.ts
+  s_e285517652c47b::t_19e0f7cb4b8ccb 1-37
+server/openapi.json
+  s_e285517652c47b::t_b0da9113294b24 3149-3337,5129-5207
+ios/PiBot/Meeting/MeetingCapture.swift
+  s_e285517652c47b::t_5e42e3a0ecc905 4-5
+  s_e285517652c47b::t_d5643c48956aea 1-3,6-14,16,18-80
+  s_e285517652c47b::t_a4685aa3e9c96f 15,17
+desktop/apps/desktop/ui/meeting-audio.ts
+  s_e285517652c47b::t_bf917c2eb1de93 8
+  s_e285517652c47b::t_a08a94d454f210 1-7,9-43,49,53-110
+  s_e285517652c47b::t_a74bfc6f9fecd0 44-48,50-52
+server/src/hub.ts
+  s_e285517652c47b::t_40ff80cd7ec556 20-21
+admin/src/meeting-asr.tsx
+  s_e285517652c47b::t_d50ea1d5e105b4 1-81
+ios/PiBot/Conversation/ConversationView.swift
+  s_e285517652c47b::t_c56dbcd8366d2a 143-146
+  s_e285517652c47b::t_e549a99926c59f 260-271
+  s_e285517652c47b::t_159b25badca4db 53
+  s_e285517652c47b::t_17d424e8f5503d 152
+  s_e285517652c47b::t_73457c98d68879 26
+  s_e285517652c47b::t_eb8a03ee654321 27
+  s_e285517652c47b::t_973ff2e70604da 288-291
+  s_e285517652c47b::t_f06a82f51ba86f 165-173
+server/src/sockets.ts
+  s_e285517652c47b::t_7efdedc9bc3c0d 32
+  s_e285517652c47b::t_91647c5fdab075 206-213
+  s_e285517652c47b::t_94be1f2bbd3325 12
+server/src/meeting-asr.ts
+  s_e285517652c47b::t_52f48211f9ff25 1-93
+ios/PiBot/Conversation/Composer.swift
+  s_e285517652c47b::t_33c6275c3669b3 15
+  s_e285517652c47b::t_e128ae5f6f9f3b 90-93
+server/src/meeting.ts
+  s_e285517652c47b::t_ffc76f1223a87e 46
+  s_e285517652c47b::t_7b919eef236c83 1-10,12-25,40-43,45,47-56,58-60,62-77,79-81,83-87,90-92,94-117,124-153,156-163,166-168,170-185,187,190-193
+  s_e285517652c47b::t_d81090f06a9674 186,188-189
+  s_e285517652c47b::t_25be0adbf9fbcf 78,82
+  s_e285517652c47b::t_3c8432720ce91a 11
+  s_e285517652c47b::t_ab566c0efbf01d 154-155
+  s_e285517652c47b::t_7437670fa8bf16 44
+  s_e285517652c47b::t_f75375ab742a5e 36-37
+  s_e285517652c47b::t_359ba911079911 34-35,38-39
+  s_e285517652c47b::t_66ec15a07ebe11 57,61
+  s_e285517652c47b::t_9ace41043af253 93
+  s_e285517652c47b::t_8a42ac6378c577 164-165,169
+  s_e285517652c47b::t_43736abc8f5134 26-33
+  s_e285517652c47b::t_be2709d39bfa5b 88-89
+  s_e285517652c47b::t_579fa63310ccfc 118-123
+server/src/security.ts
+  s_e285517652c47b::t_4ef7637f32c370 46-60
+  s_e285517652c47b::t_d83b539302abeb 61-75
+android/app/src/main/java/dev/pibot/android/ui/TimelineScreen.kt
+  s_e285517652c47b::t_bcda0ea21cf2c6 828-831
+  s_e285517652c47b::t_6df7c20136bc06 116
+  s_e285517652c47b::t_adafd93947a5b1 160-182
+  s_e285517652c47b::t_d7855edd3fdb5e 343-347
+  s_e285517652c47b::t_1ce00194c5c738 45
+  s_e285517652c47b::t_8cbf5cb98832df 560
+  s_e285517652c47b::t_11716b0a3c76c0 139-141
+  s_e285517652c47b::t_b28ca7886a42ab 196
+  s_e285517652c47b::t_1db7afd29ffd29 392-409
+  s_e285517652c47b::t_20f985bb48b9ce 459
+  s_e285517652c47b::t_344400118d235c 544-553
+  s_e285517652c47b::t_d9d730295610ae 700
+server/src/app.ts
+  s_e285517652c47b::t_e4e71f036cbbf7 30
+  s_e285517652c47b::t_6bd45b1870a510 272-274
+server/src/bots.ts
+  s_e285517652c47b::t_83b114ec593054 411
+  s_e285517652c47b::t_6401fc7db8a4fa 3
+  s_e285517652c47b::t_a8425df4b65a6a 1003-1006
+  s_e285517652c47b::t_52458efbc8c07c 132
+desktop/packages/protocol/src/index.ts
+  s_e285517652c47b::t_f7c7e0e5eceb11 123-124
+  s_e285517652c47b::t_cade20dac50271 62-64
+  s_e285517652c47b::t_5ae58be16de4fa 91
+admin/src/api.ts
+  s_e285517652c47b::t_5d95fc68179270 156-163
+  s_e285517652c47b::t_016e4fbc7c896b 182-184
+android/app/src/main/java/dev/pibot/android/domain/ServerUrl.kt
+  s_e285517652c47b::t_0ef8bb6729898f 36-46
+desktop/packages/service/src/application.ts
+  s_e285517652c47b::t_ec5f026103ebad 280-288
+  s_e285517652c47b::t_7523be2ea2a2b4 182
+android/app/src/main/java/dev/pibot/android/data/PiBotApi.kt
+  s_e285517652c47b::t_ac0a39893065be 62
+  s_e285517652c47b::t_261065efd05305 190,193-208
+  s_e285517652c47b::t_7690199d9e463e 333-338
+  s_e285517652c47b::t_52e9c38e8fd6cb 209
+android/app/src/main/java/dev/pibot/android/voice/MeetingCapture.kt
+  s_e285517652c47b::t_4bf14ddd6f5f78 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcbbb0de84c3f742078604b8619520177086ba61",
+  "prompts": {},
+  "sessions": {
+    "s_e285517652c47b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4ae65d33-d19b-4150-8714-9c8af7c78926",
+        "model": "grok-4.7"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
