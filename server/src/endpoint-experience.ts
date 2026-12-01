@@ -28,11 +28,34 @@ export async function endpointExperience(tx: Tx, botId: string, path?:string) {
   ), ranked AS (SELECT *,row_number() OVER(PARTITION BY target ORDER BY verified_at DESC,path NULLS LAST) AS rank FROM grouped)
   SELECT * FROM ranked WHERE rank<=200 ORDER BY target,verified_at DESC`,[botId,path??null]);
 }
-/** AI selects an exact resource key via its tool; no string inference from user prose. */
+function normalizeResourcePath(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length > 1) return trimmed.replace(/\/+$/, "");
+  return trimmed;
+}
+
+/** AI selects a resource key via its tool; matches exact path or prefix-related observed paths without guessing from user prose. */
 export async function resourceExperience(tx: Tx, botId: string, path: string) {
   const rows = await tx.rows('SELECT target,outcome,resolved_by FROM endpoint_experiences WHERE bot_id=$1 AND path=$2',[botId,path]);
-  const targets = [...new Set(rows.filter(r=>r.outcome === 'observed').map(r=>String(r.target)))];
-  return targets.length === 1 && !rows.some(r=>r.outcome === 'conflict' && !r.resolved_by) ? targets[0] : undefined;
+  const resolveUnique = (list: Row[]) => {
+    const targets = [...new Set(list.filter(r => r.outcome === 'observed').map(r => String(r.target)))];
+    return targets.length === 1 && !list.some(r => r.outcome === 'conflict' && !r.resolved_by) ? targets[0] : undefined;
+  };
+  if (rows.length) return resolveUnique(rows);
+
+  const normalized = normalizeResourcePath(path);
+  if (!normalized || normalized === "/") return undefined;
+  const escaped = normalized.replace(/[\\%_]/g, "\\$&");
+  const related = await tx.rows(
+    `SELECT target,outcome,resolved_by FROM endpoint_experiences
+     WHERE bot_id=$1 AND path IS NOT NULL AND (
+       path = $2
+       OR path LIKE $3 ESCAPE '\\'
+       OR $2 LIKE rtrim(path, '/') || '/%'
+     )`,
+    [botId, normalized, `${escaped}/%`],
+  );
+  return related.length ? resolveUnique(related) : undefined;
 }
 
 /** AI must first obtain a later successful observation on the same endpoint/resource. */

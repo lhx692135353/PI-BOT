@@ -196,6 +196,20 @@ export async function createApp(
       },
     });
 
+  app.get("/internal/users/:userId/devices/presence", async (req) => {
+    const actual = Buffer.from(String(req.headers.authorization ?? "")), expected = Buffer.from(`Bearer ${s.runnerToken ?? ""}`);
+    if (!s.runnerToken || actual.length !== expected.length || !timingSafeEqual(actual, expected)) fail(401, "无效的 Worker 令牌");
+    const { userId } = req.params as { userId: string };
+    if (!z.string().uuid().safeParse(userId).success) fail(422, "无效的用户 ID");
+    const devices = await db.tx(tx => tx.rows("SELECT device_id FROM devices WHERE user_id=$1 AND revoked_at IS NULL", [userId]));
+    const presence: Record<string, { online: boolean; capabilities: string[] }> = {};
+    for (const d of devices) {
+      const conn = hub.device(userId, d.device_id);
+      presence[d.device_id] = { online: !!conn, capabilities: conn?.capabilities ?? [] };
+    }
+    return { presence };
+  });
+
   app.post("/internal/runs/:id/claim",async (req,reply) => {
     const actual = Buffer.from(String(req.headers.authorization ?? "")), expected = Buffer.from(`Bearer ${s.runnerToken ?? ""}`);
     if (!s.runnerToken || actual.length !== expected.length || !timingSafeEqual(actual,expected)) fail(401,"无效的 Worker 令牌");
@@ -211,7 +225,7 @@ export async function createApp(
       const run = await claimExecution(tx,id,s,body.worker_id,hub);
       if (!run) return {run:null};
       await tx.notify({user_id:run.user_id,bot_id:run.bot_id});
-      return {run:await buildContext(tx,s,run)};
+      return {run:await buildContext(tx,s,run,{hub})};
     });
     try { return await execute(); }
     catch (error) {
