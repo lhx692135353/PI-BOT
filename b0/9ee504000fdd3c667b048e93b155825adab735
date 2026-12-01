@@ -1,0 +1,51 @@
+server/src/bots.ts
+  s_0ca531103ce083::t_06f4b58e30cd1a 606,608,613,618-619
+server/remote-guest/runtime.mjs
+  s_0ca531103ce083::t_52e06d44680eef 1
+  s_0ca531103ce083::t_fd87d0ecbe6af9 131-133
+  s_0ca531103ce083::t_fdb5508cb0433e 104,107
+  s_0ca531103ce083::t_0e35a7638906ad 142-143
+server/tests/remote.test.ts
+  s_0ca531103ce083::t_513da17ed0ad32 29
+  s_0ca531103ce083::t_df5e02e146dba9 32
+  s_0ca531103ce083::t_63276e29063789 83
+  s_0ca531103ce083::t_727e31b3d34b10 42
+  s_0ca531103ce083::t_b3eb3c195e697f 79-82,84-86
+  s_0ca531103ce083::t_b86b95976f75c7 107-116,119-126
+  s_0ca531103ce083::t_4588d2c6928f95 117-118
+  s_0ca531103ce083::t_7939bd335729e0 96
+server/src/remote/routes.ts
+  s_0ca531103ce083::t_b440854c5f504f 98
+  s_0ca531103ce083::t_0108a8fb79bc55 27-31
+  s_0ca531103ce083::t_658b7d200e9174 25
+  s_0ca531103ce083::t_7b1352efd11b07 233
+server/tests/provider-search.test.ts
+  s_0ca531103ce083::t_b4ffd4bf19e237 172-179
+server/src/remote/local.ts
+  s_0ca531103ce083::t_b505e62ba5c616 90-91
+  s_0ca531103ce083::t_6453e48d423f0a 7
+  s_0ca531103ce083::t_2a6a956caff3ca 71,74
+  s_0ca531103ce083::t_386726a90f1e73 95-96
+server/remote-guest/core.mjs
+  s_0ca531103ce083::t_6eca1181fbe357 68-99,102-126
+  s_0ca531103ce083::t_1f7782ca91b22f 100-101
+packages/agent/src/remote.ts
+  s_0ca531103ce083::t_af815a2941635a 33-40
+  s_0ca531103ce083::t_c1afc8ced3d91a 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b09ee504000fdd3c667b048e93b155825adab735",
+  "prompts": {},
+  "sessions": {
+    "s_0ca531103ce083": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "bf536cbd-e265-409c-81fb-46ce96c68cb7",
+        "model": "grok-4.7"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
