@@ -177,7 +177,7 @@ export class Worker {
           buffer = buffer.slice(index + 1);
           if (e.type === "text") {
             content = e.text;
-            if (Date.now() - written >= 500) {
+            if (!content || Date.now() - written >= 40) {
               written = Date.now();
               await this.db.tx(async (tx) => {
                 const r = await tx.get("bot_runs", job.run_id);

@@ -104,6 +104,43 @@ for (const failPreview of [false, true]) test(`public send_reply streams safely 
   } finally { agent.dispose(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); rmSync(dir,{recursive:true,force:true}); }
 });
 
+test("a plain answer streams before the model message finishes", async () => {
+  const { ResponseStream } = await import("./responses.js");
+  const { createServer } = await import("node:http");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createBotAgent } = await import("../src/index.js");
+  const seen: string[] = [];
+  const server = createServer(async (req, res) => {
+    for await (const chunk of req) void chunk;
+    const stream = new ResponseStream(res, "test");
+    stream.text("先看见");
+    await new Promise(resolve => setTimeout(resolve, 80));
+    stream.text("后半句");
+    stream.end();
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const dir = mkdtempSync(join(tmpdir(), "reply-live-"));
+  const baseUrl = `http://127.0.0.1:${(server.address() as any).port}`;
+  const agent = await createBotAgent({
+    model: { id: "live-text", name: "Live", baseUrl: `${baseUrl}/v1`, modelId: "test", contextWindow: 32000, maxTokens: 1000 },
+    apiKey: "secret-test-key", cwd: dir, agentDir: join(dir, "agent"), systemPrompt: "回答", history: [], tools: [],
+    skills: { baseUrl, token: () => "secret-test-key", runId: "live", catalog: [] },
+    onReply: () => {},
+  });
+  try {
+    assert.equal(await agent.prompt("回答", text => seen.push(text)), "先看见后半句");
+    assert.ok(seen.includes("先看见"), seen.join(" | "));
+    assert.equal(seen.at(-1), "先看见后半句");
+    assert.ok(seen.every(text => !text.includes("secret")));
+  } finally {
+    agent.dispose(); server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("reply previews withhold split credentials and ignore internal tools", async () => {
   const { ReplyPreview } = await import("../src/replies.js");
   const events: ReplyEvent[] = [];

@@ -315,8 +315,8 @@ export class Executor {
       const input = run.text + initial.map(i => `\n\n用户追加要求：\n${i.text}`).join('');
       const final = await state.agent.prompt(input, text => {
         latest = text;
-        if (Date.now() - lastSent > 150) flush();
-        else pendingText ??= setTimeout(flush, 150);
+        if (!text || Date.now() - lastSent >= 40) flush();
+        else pendingText ??= setTimeout(flush, 40);
       }, run.images);
       clearTimeout(pendingText);
       await closeTest();
