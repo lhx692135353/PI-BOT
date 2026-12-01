@@ -1,0 +1,29 @@
+ios/PiBot/Conversation/ConversationView.swift
+  s_8c62e1362cc424::t_c42ebb0ce07f7b 313-330,334-341,344-350,359
+  s_8c62e1362cc424::t_20e233360c11f2 76-77
+  s_8c62e1362cc424::t_1b3ecdfe9db135 45-47,54-55
+  s_8c62e1362cc424::t_44fba8bcf8c228 210,215-225,227-228,230-234
+  s_8c62e1362cc424::t_95ccfcaebac644 211-214
+  s_8c62e1362cc424::t_3fe8acc3a7948e 21,23
+ios/PiBotKit/Tests/PiBotKitTests/OpeningBottomPinTests.swift
+  s_8c62e1362cc424::t_93a0ee35fc3a70 1-46
+ios/PiBotKit/Sources/PiBotKit/OpeningBottomPin.swift
+  s_8c62e1362cc424::t_98bc9d60dbb57f 30-35
+  s_8c62e1362cc424::t_dcffe3d0c2fecb 1-29,36-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b901c615707e2002921fbdd04af710872e63c23",
+  "prompts": {},
+  "sessions": {
+    "s_8c62e1362cc424": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8b2d5c55-5f21-4c91-8067-69a0ed77b9be",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
