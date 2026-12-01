@@ -1,0 +1,34 @@
+server/src/bots.ts
+  s_e285517652c47b::t_aac0f89115df8f 809
+packages/agent/tests/replies.test.ts
+  s_e285517652c47b::t_22710d2cb08a8f 116,125,127,129
+  s_e285517652c47b::t_7799da168d9cbd 107-115,117-124,126,128,130-143
+desktop/packages/service/src/executor.ts
+  s_e285517652c47b::t_1eac7afa27a01b 318-319
+packages/agent/src/index.ts
+  s_e285517652c47b::t_df1cc75e81b3a1 182-186
+  s_e285517652c47b::t_48662159c5bc4d 306
+  s_e285517652c47b::t_6f92aaa2799065 203-205
+  s_e285517652c47b::t_203e7086aeb133 231-237,244-252
+  s_e285517652c47b::t_a0dfe12b8c1b40 264-266
+server/src/worker.ts
+  s_e285517652c47b::t_93e70dbf0b89e5 180
+server/src/runs.ts
+  s_e285517652c47b::t_fab2eb0366ab88 146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3dc768f74ddc144d0e8a88811eaf3fa6bc11fab4",
+  "prompts": {},
+  "sessions": {
+    "s_e285517652c47b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4ae65d33-d19b-4150-8714-9c8af7c78926",
+        "model": "grok-4.7"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
