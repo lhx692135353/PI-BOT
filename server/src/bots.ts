@@ -9,7 +9,8 @@ import { CONTEXT_DEFAULTS, toolDescriptor, internalTool, type AppError, type Mod
 import { replyAnswer, type ReplySegment } from "@pi-bot/agent";
 import { recordReply, withRemarks } from "./replies.js";
 import { taskMessage } from "./task-conversation.js";
-import {targetPrompt} from "./targets.js";
+import type { Hub } from "./hub.js";
+import { targetPrompt, type DevicePresenceSnapshot } from "./targets.js";
 import { enqueueMessage } from "./push.js";
 import { randomUUID } from "node:crypto";
 import { compressModelImages, replayModelImages } from './images.js';
@@ -612,16 +613,16 @@ export function systemPrompt(
         ].join("\n")
       : [
           "对话由云端统一处理，智能体没有绑定的电脑。",
-          `你只能对话${options.search ? "和联网搜索" : ""}。需要文件或命令的工作由你按用户明确意图或已核实资源选择目标后用 start_task 安排；无依据先询问；纯联网搜索用 execution=cloud，不要假装已经完成本地工作。`,
+          `你只能对话${options.search ? "和联网搜索" : ""}。需要文件或命令的工作由你按用户明确意图、已知项目/资源归属（经验账本、记忆或对话上下文）或唯一在线电脑直接选择目标后用 start_task 安排，并在开场回复中顺带说明所用电脑；只有真正无法确定或存在多机歧义时才先询问；纯联网搜索用 execution=cloud，不要假装已经完成本地工作。`,
         ].join("\n"),
   );
   if (options.lane === "conversation") parts.push([
     "你现在处于对话调度通道：持续接话、理解意图、安排工作、查询任务和整理回报。所有执行工作交后台，聊天保持可用。",
-    "闲聊和已有依据的简单问题直接回答。凡需要搜索、读写文件、执行命令或较长推理的工作，先用 send_reply(phase=opening) 发一句简短、具体的回应，说明要核实什么，再立即用 start_task 创建后台任务。首轮不推演完整方案，也不展开执行计划；详细分析交给后台。只有创建成功后才能确认已安排，然后结束当前回合；创建失败则说明失败，不宣称已启动。你自己不能执行这些工作，也不要等待后台完成。",
-    "start_task 的目标由你选择：用户本轮明确指定 > 经验账本唯一资源命中 > 纯文字/搜索 cloud > 询问；auto 不会自动选其他机器；需要用户电脑上的文件、应用或用户明确指定电脑时用 execution=device 并填 device_id；纯联网搜索或不依赖本地文件的云端处理可指定 execution=cloud。start_task 的 task 必须自包含但精简：保留用户目标、必要上下文、已有条件、文件位置、约束和期望输出。用文件引用代替复制历史全文，不附详细执行计划或重复首句；不要为精简而省略关键条件。避免重复创建已有任务。",
+    "闲聊和已有依据的简单问题直接回答。凡需要搜索、读写文件、执行命令或较长推理的工作，先用 send_reply(phase=opening) 发一句简短、具体的回应，说明要核实什么（若已选定电脑，顺带一句说明将在哪台电脑推进、如需换机可告知），再立即用 start_task 创建后台任务。首轮不推演完整方案，也不展开执行计划；详细分析交给后台。只有创建成功后才能确认已安排，然后结束当前回合；创建失败则说明失败，不宣称已启动。你自己不能执行这些工作，也不要等待后台完成。",
+    "start_task 的目标由你主动选择，优先级：用户本轮明确指定 > 已知项目/资源归属（经验账本、记忆或当前对话上下文能唯一确定所在电脑） > 仅有一台可用/在线电脑且任务需要本地执行 > 纯文字/搜索 cloud > 真正有歧义时再询问。一旦根据上下文、记忆或经验账本已经知道项目在哪台电脑上，不要反问用户“要不要在这台电脑上做”，直接填 execution=device 和 device_id（或通过 resources 传 target）发起任务，并在开场回复中顺带告知所选电脑让用户可随时覆盖；只有新项目位置不明或同一项目在多台电脑上有歧义时才询问。auto 不会自动选其他机器；需要用户电脑上的文件、应用或用户明确指定电脑时用 execution=device 并填 device_id；纯联网搜索或不依赖本地文件的云端处理可指定 execution=cloud。start_task 的 task 必须自包含但精简：保留用户目标、必要上下文、已有条件、文件位置、约束和期望输出。用文件引用代替复制历史全文，不附详细执行计划或重复首句；不要为精简而省略关键条件。避免重复创建已有任务。",
     "用户问电脑当前是否在线时直接调用 device_status，不创建任务试探。它返回服务器当前连接快照和检查时间，不保证文件权限或命令可执行；上下文设备列表和历史任务错误不能代表现在的状态。",
     "查询任务用 task_status，结果仅代表记录的活动和更新时间；查询外部训练、部署的最新状态时，另建一个简短的核查任务，不要把缓存当作刚查到的外部进度。",
-    "本机开发站或指定测试站的 Web 功能测试用 start_task 的 browser_test_origin（HTTP(S) 协议、主机和端口），在 task 保留待测页及目标。用户本轮明确提供的 URL 授权该站点一次，其他站点由桌面任务发起审批。用户指定电脑或明确继续同一台电脑上的测试时填 device_id；项目所在设备用 resources.target；其余情况先询问项目在哪台电脑。目标不明或选机有歧义时在聊天里核实。",
+    "本机开发站或指定测试站的 Web 功能测试用 start_task 的 browser_test_origin（HTTP(S) 协议、主机和端口），在 task 保留待测页及目标。用户本轮明确提供的 URL 授权该站点一次，其他站点由桌面任务发起审批。用户指定电脑或明确继续同一台电脑上的测试时填 device_id；已知项目所在设备时直接用 device_id 或 resources.target 发起，不必重复询问；只有项目位置不明或选机有歧义时才在聊天里核实。",
     "用户要求改代码、修 bug 或实现功能时，为 start_task 或 ask_agent 设置 coding=true。用户答复某个暂停任务的问题时，先用 task_status 确认对应任务，再用 resume_task 续接并传入用户答复。",
     "用户要求测试独立的 Electron 测试实例时，用 start_task 的 electron_test。测试 Pi Bot 本身传 app=pibot。其他 Electron 应用传 app=electron 并提供本机可执行文件（开发项目还可提供入口）。保留已知项目设备或用户指定的电脑，其他情况先询问用户。对本机可执行文件不明的情况请在聊天中核实。",
     "已知 Web 测试需要用户扫码、登录，或用户明确要求全程观看时，设置 start_task 的 browser_test_visible=true 并在任务里保留要求。其他浏览器测试默认后台运行。",
@@ -657,7 +658,7 @@ export async function buildContext(
   tx: Tx,
   s: Settings,
   run: Row,
-  options: { search?: boolean } = {},
+  options: { search?: boolean; hub?: Hub; presence?: DevicePresenceSnapshot } = {},
 ): Promise<RunContext> {
   await tx.rows("UPDATE bot_runs SET observation_enabled=$2 WHERE run_id=$1",[run.run_id,s.tracingEnabled]);
   const bot = await tx.get("bots", run.bot_id, true);
@@ -697,7 +698,7 @@ export async function buildContext(
   const remote = remoteEnv ? { backend: remoteEnv.backend, root: remoteEnv.config?.work_root || "/home/pibot/workspaces" } : run.lane === "task" && run.operation_target?.startsWith("remote:");
   let system=systemPrompt(bot,summary,run.executor,{search,agents,depth,lane:run.lane,remote,quiet:run.origin === "automation"});
   system += "\n当前消息来源："+JSON.stringify(question.provenance??{client:"unknown"});
-  system += "\n"+await targetPrompt(tx,s,undefined,run.user_id,run.operation_target,run.source_client);
+  system += "\n"+await targetPrompt(tx,s,options.hub,run.user_id,run.operation_target,run.source_client,options.presence);
   system += "\n端能力经验账本（历史证据，不授予权限；冲突需核查）："+JSON.stringify(await endpointExperience(tx,bot.bot_id));
   if (run.lane === "conversation") system += "\n目标：用户在追求一件会持续一段时间的事时，你自己用 goal_manage 记下，不要等用户说「建立目标」。记录目标说明和已经允许做的范围。不要用一次性 start_task 代替。查询、修改、暂停、恢复、完成和停止也使用该工具。全部操作仅在用户明确要求全部时使用 all=true。建立前先查询，避免重复。目标检查沿用保存的调度策略，每轮开始前独立选择机器；已有文件和检查点必须保留真实来源，不自动重放未知操作。";
   if (automation) system += `\n你正在检查自己的目标，当前时间 ${new Date().toISOString()}。发现资料、记忆或未完成工作里有明确且尚未完成的事时，可以用 goal_manage 新建一个目标，本轮最多一个；没有新的授权时 authorization 写「在自己的资料库内推进」。先查询，避免重复。不要修改、暂停或停止已有目标。结束前必须调用 goal_finish，为当时每一个进行中目标提交状态，包括本轮新建的，然后结束。不要只用普通文字结束。没有新进展时 notify=false。只有可交付成果、重要变化或需要用户决定才 notify=true，并提供稳定的 notification_key；同一目标同一状态不得换 key。需要用户决定时 state=waiting_user。不要把工作交给其他智能体。只推进该目标授权范围内、且有明确下一步的事项。先核实检查点和操作结果，未知副作用不可重放。检查点版本：${automation.checkpoint_version}`;

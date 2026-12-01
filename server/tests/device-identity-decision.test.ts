@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { registerDevice, messageProvenance } from '../src/devices.js';
-import { taskRouting, resolveTaskTarget } from '../src/targets.js';
+import { taskRouting, resolveTaskTarget, targetPrompt } from '../src/targets.js';
 import { recordEndpointExperience, resourceExperience } from '../src/endpoint-experience.js';
 import { modelMessageContent } from '../src/bots.js';
 import { Hub } from '../src/hub.js';
@@ -22,8 +22,18 @@ function fixture() {
     async rows(sql:string,args:any[]) {
       if(sql.startsWith('INSERT INTO endpoint_experiences')) {evidence.push({evidence_id:args[0],bot_id:args[1],run_id:args[2],target:args[3],capability:args[4],path:args[5],outcome:args[6],evidence:JSON.parse(args[7])});return [];}
       if(sql.includes('hardware_fingerprint=$2')) return devices.filter(d=>d.user_id===args[0] && d.hardware_fingerprint===args[1] && !d.revoked_at);
-      if(sql.includes('FROM devices d')) return devices.filter(d=>d.user_id===args[0]&&!d.revoked_at);
-      if(sql.includes('endpoint_experiences')) return evidence.filter(e=>e.bot_id===args[0] && (args.length<2||e.path===args[1]));
+      if(sql.includes('FROM devices d') || sql.includes('FROM devices WHERE')) return devices.filter(d=>d.user_id===args[0]&&!d.revoked_at);
+      if(sql.includes('endpoint_experiences')) {
+        if(sql.includes("rtrim(path, '/')")) {
+          const targetPath = String(args[1]).replace(/\/+$/, '');
+          return evidence.filter(e => {
+            if (e.bot_id !== args[0] || !e.path) return false;
+            const ep = String(e.path).replace(/\/+$/, '');
+            return ep === targetPath || ep.startsWith(targetPath + '/') || targetPath.startsWith(ep + '/');
+          });
+        }
+        return evidence.filter(e=>e.bot_id===args[0] && (args.length<2||e.path===args[1]));
+      }
       return [];
     },
     async insert(table:string,data:Row) { const row={key_version:0,...data}; (table==='devices'?devices:table==='device_key_rotations'?rotations:evidence).push(row); return row; },
@@ -164,4 +174,43 @@ test('OS probes collect only explicit hardware identifiers and safely fall back 
   assert.deepEqual(calls,['/usr/sbin/ioreg','powershell.exe','/sys/class/dmi/id/product_uuid','/etc/machine-id']);
   const failed={run:async()=>{throw Error('unavailable');},read:async()=>{throw Error('denied');}};
   for(const platform of ['darwin','linux','win32'] as NodeJS.Platform[]) assert.equal(await hardwareFingerprint(platform,failed),undefined);
+});
+
+test('resourceExperience matches project directory prefix and child paths while rejecting multi-target ambiguity', async () => {
+  const f = fixture(), targetA = 'device:' + randomUUID(), targetB = 'device:' + randomUUID();
+  const runA = { run_id: randomUUID(), bot_id: 'bot', lane: 'task', operation_target: targetA };
+  await recordEndpointExperience(f.tx, runA, [
+    { id: 'r1', name: 'read', state: 'completed', observed_path: '/Users/dev/project-x/src/index.ts' },
+  ]);
+  assert.equal(await resourceExperience(f.tx, 'bot', '/Users/dev/project-x'), targetA);
+  assert.equal(await resourceExperience(f.tx, 'bot', '/Users/dev/project-x/'), targetA);
+  assert.equal(await resourceExperience(f.tx, 'bot', '/Users/dev/project-x/src/index.ts/sub'), targetA);
+  assert.equal(await resourceExperience(f.tx, 'bot', '/Users/dev/project-xy'), undefined);
+
+  const runB = { run_id: randomUUID(), bot_id: 'bot', lane: 'task', operation_target: targetB };
+  await recordEndpointExperience(f.tx, runB, [
+    { id: 'r2', name: 'read', state: 'completed', observed_path: '/Users/dev/project-x/README.md' },
+  ]);
+  assert.equal(await resourceExperience(f.tx, 'bot', '/Users/dev/project-x'), undefined);
+  assert.equal(await resourceExperience(f.tx, 'bot', '/Users/dev/project-x/src/index.ts'), targetA);
+});
+
+test('targetPrompt includes live device presence from hub or snapshot and instructs proactive execution on known targets', async () => {
+  const f = fixture(), hub = new Hub(), u = 'owner';
+  const a = (await registerDevice(f.tx, u, input('a'))).device;
+  const b = (await registerDevice(f.tx, u, { public_key: 'b', label: 'Studio', platform: 'darwin' })).device;
+  hub.attach({ userId: u, deviceId: a.device_id, capabilities: ['files', 'shell'], send() {}, close() {} });
+  const s = { remoteBackend: 'none' } as any;
+
+  const withHub = await targetPrompt(f.tx, s, hub, u, 'cloud', 'web');
+  assert.match(withHub, new RegExp(`"device_id":"${a.device_id}"[^}]*"online":true`));
+  assert.match(withHub, new RegExp(`"device_id":"${b.device_id}"[^}]*"online":false`));
+  assert.match(withHub, /不要反问/);
+
+  const withSnapshot = await targetPrompt(f.tx, s, undefined, u, 'cloud', 'web', {
+    [a.device_id]: { online: false, capabilities: [] },
+    [b.device_id]: { online: true, capabilities: ['files'] },
+  });
+  assert.match(withSnapshot, new RegExp(`"device_id":"${a.device_id}"[^}]*"online":false`));
+  assert.match(withSnapshot, new RegExp(`"device_id":"${b.device_id}"[^}]*"online":true`));
 });

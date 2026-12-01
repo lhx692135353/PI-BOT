@@ -54,7 +54,7 @@ export async function dispatchDevice(db: Database, s: Settings, hub: Hub, runId:
     if (!claimed) return null;
     await tx.notify({ user_id: run.user_id, bot_id: run.bot_id });
     const selected = hub.device(claimed.user_id, claimed.device_id);
-    const context = await buildContext(tx, s, claimed);
+    const context = await buildContext(tx, s, claimed, { hub });
     if (context.browser_test_authorization && selected?.capabilities?.includes("browser-test-handoff-v1")) context.browser_test_handoff = true;
     if (selected) await tx.rows("UPDATE bot_runs SET dispatched_at=clock_timestamp() WHERE run_id=$1", [runId]);
     return { conn: selected, context };

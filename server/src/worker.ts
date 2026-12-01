@@ -7,6 +7,7 @@ import { settings, type Settings } from "./config.js";
 import { issueLlmToken, Vault } from "./security.js";
 import { migrate } from "./migrate.js";
 import { modelMessageContent, buildContext, finishRun, markRunning, recordTool, resolveModel, setContent, setProgress, type RunContext } from "./bots.js";
+import type { DevicePresenceSnapshot } from "./targets.js";
 import { complete, recordUsage } from "./llm.js";
 
 import { claimExecution } from "./scheduling.js";
@@ -42,8 +43,22 @@ export class Worker {
     this.stopped = true;
     for (const c of this.controllers) c.abort();
   }
+  private async fetchDevicePresence(userId: string): Promise<DevicePresenceSnapshot | undefined> {
+    if (!this.s.internalUrl) return undefined;
+    try {
+      const response = await fetch(`${this.s.internalUrl}/internal/users/${userId}/devices/presence`, {
+        headers: { Authorization: `Bearer ${this.s.runnerToken}` },
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!response.ok) return undefined;
+      const body = await response.json() as { presence?: DevicePresenceSnapshot };
+      return body.presence;
+    } catch {
+      return undefined;
+    }
+  }
   async claim(): Promise<RunContext | undefined> {
-    const direct = await this.db.tx(async (tx) => {
+    const claimedRun = await this.db.tx(async (tx) => {
       const stale = await tx.rows(
         "SELECT run_id, origin, assistant_message_id FROM bot_runs WHERE executor='cloud' AND status IN ('running','waiting_approval') AND lease_until < now() FOR UPDATE SKIP LOCKED",
       );
@@ -61,13 +76,20 @@ export class Worker {
       }
       if (!run) return;
       await tx.notify({ user_id: run.user_id, bot_id: run.bot_id });
-      try {
-        return await buildContext(tx, this.s, run);
-      } catch {
-        await finishRun(tx, run.run_id, "failed", "管理员尚未配置可用模型");
-      }
+      return run;
     });
-    if (direct) return direct;
+    if (claimedRun) {
+      const presence = await this.fetchDevicePresence(claimedRun.user_id);
+      const direct = await this.db.tx(async (tx) => {
+        try {
+          return await buildContext(tx, this.s, claimedRun, { presence });
+        } catch {
+          await finishRun(tx, claimedRun.run_id, "failed", "管理员尚未配置可用模型");
+          return undefined;
+        }
+      });
+      if (direct) return direct;
+    }
     const routed = await this.db.tx(tx => tx.rows("SELECT run_id FROM bot_runs WHERE executor='cloud' AND lane='task' AND routing IS NOT NULL AND status='queued' AND NOT cancel_requested ORDER BY created_at LIMIT 100"));
     for (const candidate of routed) {
       let response:Response;
