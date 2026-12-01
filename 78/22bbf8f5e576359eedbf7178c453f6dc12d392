@@ -1,0 +1,19 @@
+server/remote-guest/core.d.mts
+  s_0ca531103ce083::t_eb8950617f5647 10-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7822bbf8f5e576359eedbf7178c453f6dc12d392",
+  "prompts": {},
+  "sessions": {
+    "s_0ca531103ce083": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "bf536cbd-e265-409c-81fb-46ce96c68cb7",
+        "model": "grok-4.7"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
