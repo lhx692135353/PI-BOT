@@ -18,8 +18,9 @@ struct ConversationView: View {
     @State private var topGap: CGFloat = 0
     @State private var bottomGap: CGFloat = 0
     /// Older pages wait until the newest message has been on screen once, so opening never pages through history.
-    @State private var reachedBottom = false
+    @State private var openingPin = OpeningBottomPin()
     @State private var settling = false
+    @State private var settleTask: Task<Void, Never>?
     @State private var firstRow: (id: String, frame: CGRect)?
     @State private var followTail = false
 
@@ -41,13 +42,17 @@ struct ConversationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.paper, for: .navigationBar)
         .task(id: botId) {
-            reachedBottom = false; settling = false; firstRow = nil; olderError = nil
+            settleTask?.cancel()
+            settleTask = nil
+            openingPin.reset(); settling = false; firstRow = nil; olderError = nil
             historyLoad = HistoryLoadState()
             store.activeBotId = botId
             store.hydrate(botId)
             await load()
         }
         .onDisappear {
+            settleTask?.cancel()
+            settleTask = nil
             if store.activeBotId == botId { store.activeBotId = nil }
         }
         .task(id: historyLoad.requestID) {
@@ -68,8 +73,8 @@ struct ConversationView: View {
     }
 
     private func markVisibleRead() {
-        guard scenePhase == .active, bottomGap<40, reachedBottom else {return}
-        Task {try? await store.markRead(botId)}
+        guard scenePhase == .active, bottomGap < 40, openingPin.reachedBottom else { return }
+        Task { try? await store.markRead(botId) }
     }
 
     private func load() async {
@@ -202,15 +207,31 @@ struct ConversationView: View {
                 .coordinateSpace(name: Self.scrollSpace)
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: reachedBottom) { markVisibleRead(); loadMore(proxy: proxy, viewport: viewport) }
-                .onChange(of: timeline.messages) {markVisibleRead()}
-                .onChange(of: scenePhase) {markVisibleRead()}
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12).onChanged { value in
+                        if value.translation.height > 12 {
+                            openingPin.markUserDrag()
+                        }
+                    }
+                )
+                .onChange(of: openingPin.reachedBottom) { markVisibleRead(); loadMore(proxy: proxy, viewport: viewport) }
+                .onChange(of: openingPin.active) { loadMore(proxy: proxy, viewport: viewport) }
+                .onChange(of: timeline.messages) { markVisibleRead() }
+                .onChange(of: scenePhase) { markVisibleRead() }
+                .onChange(of: historyLoad.isLoading) { _, isLoading in
+                    guard !isLoading, openingPin.active, !openingPin.userScrolledAway, !timeline.messages.isEmpty else { return }
+                    snapToBottom(proxy)
+                    scheduleOpeningFinish()
+                }
                 .onChange(of: tailKey) {
-                    guard !loadingMore else { return }
-                    // Reading older history is not interrupted by a streaming reply; sending always returns to it.
-                    guard followTail || bottomGap < viewport / 2 else { return }
+                    guard openingPin.shouldSnapToBottom(bottomGap: bottomGap, viewport: viewport, followTail: followTail, loadingMore: loadingMore) else { return }
+                    let animated = !openingPin.active
                     followTail = false
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                    if animated {
+                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                    } else {
+                        snapToBottom(proxy)
+                    }
                 }
                 .overlay(alignment: .bottom) {
                     if bottomGap > viewport { jumpToBottom(proxy) }
@@ -289,13 +310,44 @@ struct ConversationView: View {
     /// Older history starts loading this far before the top is reached.
     private static let loadAhead: CGFloat = 600
 
+    private func snapToBottom(_ proxy: ScrollViewProxy) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            proxy.scrollTo("bottom", anchor: .bottom)
+        }
+    }
+
+    private func scheduleOpeningFinish() {
+        settleTask?.cancel()
+        settleTask = Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            openingPin.markSettledAtBottom()
+            openingPin.finishOpening()
+        }
+    }
+
     private func trackScroll(_ frame: CGRect, viewport: CGFloat, proxy: ScrollViewProxy) {
         topGap = -frame.minY
         bottomGap = frame.maxY - viewport
-        if bottomGap < 40, !reachedBottom, !settling {
+        if openingPin.active, !openingPin.userScrolledAway, !loadingMore, bottomGap > 2, !store.timeline(botId).messages.isEmpty {
+            snapToBottom(proxy)
+            if !historyLoad.isLoading {
+                scheduleOpeningFinish()
+            }
+            return
+        }
+        if bottomGap < 40, !openingPin.reachedBottom, !settling {
             // A lazy stack's first layouts use estimated heights that can look like a short history.
             settling = true
-            Task { try? await Task.sleep(nanoseconds: 400_000_000); reachedBottom = true }
+            Task {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                openingPin.markSettledAtBottom()
+                if !historyLoad.isLoading {
+                    scheduleOpeningFinish()
+                }
+            }
         }
         markVisibleRead()
         loadMore(proxy: proxy, viewport: viewport)
@@ -304,7 +356,7 @@ struct ConversationView: View {
     /// Older pages are prepended; keep the previously first message where it was on screen.
     private func loadMore(proxy: ScrollViewProxy, viewport: CGFloat) {
         let timeline = store.timeline(botId)
-        guard !historyLoad.isLoading, reachedBottom, !loadingMore, olderError == nil, timeline.hasMore, topGap < Self.loadAhead,
+        guard openingPin.canLoadMore(isInitialLoading: historyLoad.isLoading, loadingMore: loadingMore), olderError == nil, timeline.hasMore, topGap < Self.loadAhead,
               let anchor = timeline.messages.first?.id else { return }
         let before = firstRow?.id == anchor ? firstRow?.frame : nil
         loadingMore = true
