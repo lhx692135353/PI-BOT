@@ -1,5 +1,6 @@
 import { hasImageOutput } from "./image-source.js";
 import { messageProvenance } from './devices.js';
+import { recordingMap } from "./meeting.js";
 import { uiHistorySummary } from './ui-context.js';
 import { endpointExperience, recordEndpointExperience } from './endpoint-experience.js';
 import { absoluteClientPath, isCliRuntime, type CliRuntime } from "./cli.js";
@@ -128,6 +129,7 @@ export const messageOut = (m: Row, tasks: Row[] = []) => ({
   progress: m.progress ?? [],
   reply_segments: m.reply_segments ?? [],
   ui: m.ui ?? null,
+  recording: m.recording ?? null,
   from_bot: m.from_bot_id
     ? {
         id: m.from_bot_id,
@@ -406,7 +408,7 @@ export interface NewRun {
   /** Fixed target for queued device tasks, even while it is offline. */
   targetDeviceId?: string | null;
   images?: ChatImage[];
-  origin?: "user" | "agent" | "report" | "automation";
+  origin?: "user" | "agent" | "report" | "automation" | "meeting";
   automationId?: string;
   executionPolicy?: "any" | "device_only";
   automationReadonly?: boolean;
@@ -998,8 +1000,10 @@ export async function messagesPage(
   );
   const page = rows.slice(0, limit).reverse();
   const tasks = await messageTasks(tx, page);
-  const attachments = await messageAttachments(tx, page.map(m => m.message_id));
-  return { messages: page.map((m) => messageOut({...m,attachments:attachments.get(m.message_id)??[]}, tasks)), has_more: rows.length > limit };
+  const ids = page.map(m => m.message_id);
+  const attachments = await messageAttachments(tx, ids);
+  const recordings = await recordingMap(tx, ids);
+  return { messages: page.map((m) => messageOut({...m,attachments:attachments.get(m.message_id)??[],recording:recordings.get(m.message_id)??null}, tasks)), has_more: rows.length > limit };
 }
 
 /** Completed public assistant replies only; failed/cancelled turns are not unread. */

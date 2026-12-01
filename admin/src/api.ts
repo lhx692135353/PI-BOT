@@ -153,6 +153,14 @@ export interface MemoryEmbeddingSettings {
   configured: boolean;
 }
 
+export interface MeetingAsrProvider {
+  provider: string;
+  enabled: boolean;
+  app_id: string;
+  secret_id: string;
+  configured: boolean;
+}
+
 export const api = {
   login: (username: string, password: string) =>
     request<{ access_token: string; user: User }>(server, "auth/login", "POST", { username, password }),
@@ -171,6 +179,9 @@ export const api = {
   imageGeneration: () => request<ImageGenerationSettings>(adminApi, "image-generation"),
   saveImageGeneration: (body: Omit<ImageGenerationSettings, "configured"> & { api_key?: string }) =>
     request<ImageGenerationSettings>(adminApi, "image-generation", "PUT", body),
+  meetingAsr: () => request<{ providers: MeetingAsrProvider[] }>(adminApi, "meeting-asr"),
+  saveMeetingAsr: (body: { provider: string; enabled: boolean; app_id: string; secret_id: string; secret_key?: string }) =>
+    request<{ providers: MeetingAsrProvider[] }>(adminApi, "meeting-asr", "PUT", body),
   memoryEmbedding: () => request<MemoryEmbeddingSettings>(adminApi, "memory-embedding"),
   saveMemoryEmbedding: (body: Omit<MemoryEmbeddingSettings, "configured"> & { api_key?: string }) =>
     request<MemoryEmbeddingSettings>(adminApi, "memory-embedding", "PUT", body),

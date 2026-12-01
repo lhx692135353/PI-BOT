@@ -1,4 +1,6 @@
 import { markBotRead } from "./bots.js";
+import { listMeetingAsr, meetingAsrEnabled, saveMeetingAsr } from "./meeting-asr.js";
+import { meetings } from "./meeting.js";
 import { imageTaskFields } from "./image-source.js";
 import { imageGenerationRoutes } from "./image-generation-routes.js";
 import { endpointExperience, resolveExperienceConflict } from './endpoint-experience.js';
@@ -27,7 +29,9 @@ import {
   decodeBase64,
   issueLlmToken,
   issueToken,
+  issueRecordingTicket,
   issueVoiceTicket,
+  readRecordingTicket,
   passwordHash,
   passwordMatches,
   Vault,
@@ -468,7 +472,7 @@ export const routes: Route[] = [
   },
   {
     method: "GET", path: "/me", auth: "actor", tag: "auth", summary: "当前用户与电脑在线状态",
-    handler: async ({ tx, hub, s, user }) => ({ user: userOut(user), computer: await computerStatus(tx, hub, user.user_id), devices: await deviceList(tx, hub, user.user_id), cloud_computer: await cloudComputer(tx, s, user.user_id) }),
+    handler: async ({ tx, hub, s, user }) => ({ user: userOut(user), computer: await computerStatus(tx, hub, user.user_id), devices: await deviceList(tx, hub, user.user_id), cloud_computer: await cloudComputer(tx, s, user.user_id), meeting_asr: await meetingAsrEnabled(tx) }),
   },
   { method: "GET", path: "/me/preferences", auth: "actor", tag: "auth", summary: "读取个人偏好设置",
     handler: async ({ user }) => ({ pstack_enabled: user.pstack_enabled === true, skin: user.skin === "ironman" ? "ironman" : "default" }) },
@@ -596,6 +600,39 @@ export const routes: Route[] = [
       await tx.update("bots", params.id, { archived_at: new Date() });
       await tx.notify({ user_id: user.user_id, bot_id: params.id });
       return { ok: true };
+    },
+  },
+  {
+    method: "POST", path: "/bots/:id/meetings", auth: "actor", tag: "bots", summary: "开始实时翻译或开会，返回采集票据",
+    body: z.object({ mode: z.enum(["live", "minutes"]), target: z.string().trim().min(1).max(80), client: z.enum(["desktop", "ios", "android"]).optional() }),
+    handler: async ({ tx, user, device, params, body }) => meetings().start(tx, user.user_id, params.id ?? fail(422, "无效的智能体"), body, device?.device_id),
+  },
+  {
+    method: "GET", path: "/bots/:id/messages/:messageId/recording", auth: "actor", tag: "bots", summary: "播放会议录音",
+    handler: async ({ tx, user, params, reply }) => {
+      await ownBot(tx, user.user_id, params.id);
+      const row = await tx.one("SELECT mime, body FROM meeting_recordings WHERE message_id=$1 AND bot_id=$2 AND user_id=$3", [params.messageId, params.id, user.user_id]) ?? fail(404, "没有录音");
+      reply.type(String(row.mime)).header("cache-control", "private, max-age=3600").send(row.body);
+      return reply;
+    },
+  },
+  {
+    method: "POST", path: "/bots/:id/messages/:messageId/recording/ticket", auth: "actor", tag: "bots", summary: "签发会议录音播放票据",
+    handler: async ({ tx, s, user, params }) => {
+      await ownBot(tx, user.user_id, params.id);
+      const row = await tx.one("SELECT 1 FROM meeting_recordings WHERE message_id=$1 AND bot_id=$2 AND user_id=$3", [params.messageId, params.id, user.user_id]);
+      if (!row) fail(404, "没有录音");
+      return { ticket: await issueRecordingTicket(user.user_id, params.messageId, s) };
+    },
+  },
+  {
+    method: "GET", path: "/meeting-recordings", auth: "none", tag: "bots", summary: "用播放票据取回会议录音", tx: false,
+    query: z.object({ ticket: z.string().min(20).max(4000) }),
+    handler: async ({ db, s, query, reply }) => {
+      const claims = await readRecordingTicket(query.ticket, s);
+      const row = await db.tx((tx) => tx.one("SELECT mime, body FROM meeting_recordings WHERE message_id=$1 AND user_id=$2", [claims.messageId, claims.userId])) ?? fail(404, "没有录音");
+      reply.type(String(row.mime)).header("cache-control", "private, max-age=3600").send(row.body);
+      return reply;
     },
   },
   {
@@ -965,6 +1002,18 @@ export const routes: Route[] = [
     handler: async ({ db, s }) => {
       const gateway = (await db.tx((tx) => composioGateway(tx, s, false))) ?? fail(409, "先保存连接器地址和密钥");
       return composioResult(gateway.probe());
+    },
+  },
+  {
+    method: "GET", path: "/admin/api/meeting-asr", auth: "admin", tag: "admin", summary: "会议识别提供商配置（不含密钥）",
+    handler: async ({ tx }) => ({ providers: await listMeetingAsr(tx) }),
+  },
+  {
+    method: "PUT", path: "/admin/api/meeting-asr", auth: "admin", tag: "admin", summary: "保存一个会议识别提供商；密钥留空则保持不变",
+    body: z.object({ provider: z.string().trim().min(1).max(40), enabled: z.boolean(), app_id: z.string().trim().max(64), secret_id: z.string().trim().max(128), secret_key: z.string().trim().max(256).optional() }),
+    handler: async ({ tx, s, body }) => {
+      try { return { providers: await saveMeetingAsr(tx, s, body) }; }
+      catch (error) { fail(422, error instanceof Error ? error.message : "配置无效"); }
     },
   },
   {

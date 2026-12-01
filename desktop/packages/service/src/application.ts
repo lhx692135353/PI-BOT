@@ -179,6 +179,7 @@ export class Application {
       case 'event': {
         const e = m.event ?? {};
         if (e.type === 'presence') { this.o.emit({type:'bots'}); return; }
+        if (e.type === 'meeting_capture' && e.device_id === this.account?.deviceId) this.o.emit(e as AppEvent);
         if (e.type === 'bot' || e.type === 'delta' || e.type === 'stream' || e.type === 'bots') this.o.emit(e as AppEvent);
         return;
       }
@@ -276,6 +277,15 @@ export class Application {
       case 'send': return this.cloud('POST', `/bots/${input.botId}/messages`, { client:"desktop", text: input.text, images: input.images, document_ids:input.document_ids, request_id: input.request_id ?? randomUUID() });
       case 'image': return this.cloud('GET', `/bots/${input.botId}/messages/${input.messageId}/images/${input.imageId}`);
       case 'voiceTicket': return this.cloud('POST', `/bots/${input.botId}/voice/ticket`,{client:"desktop"});
+      case 'meetingInfo': {
+        const me = await this.cloud<{ meeting_asr?: boolean; devices?: { id: string; label: string; platform: string; online: boolean; revoked_at: string | null }[] }>('GET', '/me');
+        return { meeting_asr: me.meeting_asr === true, device_id: this.account?.deviceId ?? null, devices: me.devices ?? [] };
+      }
+      case 'meetingStart': return this.cloud('POST', `/bots/${input.botId}/meetings`, { mode: input.mode, target: input.target, client: 'desktop' });
+      case 'meetingRecording': {
+        const result = await this.cloud<{ ticket: string }>('POST', `/bots/${input.botId}/messages/${input.messageId}/recording/ticket`, {});
+        return { url: `${this.account!.serverUrl.replace(/\/$/, '')}/meeting-recordings?ticket=${encodeURIComponent(result.ticket)}` };
+      }
       case 'uiState': return this.cloud('POST', `/bots/${input.botId}/messages/${input.messageId}/ui-state`, { revision: input.revision, states: input.states });
       case 'uiAction': return this.cloud('POST', `/bots/${input.botId}/messages/${input.messageId}/ui-actions`, { client:"desktop", revision: input.revision, states: input.states, action: input.action, request_id: input.request_id });
       case 'cancel': this.executor?.cancel(input.runId); return this.cloud('POST', `/runs/${input.runId}/cancel`);

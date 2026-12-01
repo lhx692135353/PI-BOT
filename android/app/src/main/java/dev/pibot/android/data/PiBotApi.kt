@@ -59,6 +59,7 @@ data class Me(
     val computer: ComputerStatus = ComputerStatus(),
     val devices: List<Device> = emptyList(),
     @SerialName("cloud_computer") val cloudComputer: CloudComputer? = null,
+    @SerialName("meeting_asr") val meetingAsr: Boolean = false,
 )
 
 @Serializable
@@ -186,7 +187,25 @@ data class Message(
     @SerialName("from_bot") val fromBot: FromBot? = null,
     @SerialName("agent_tasks") val agentTasks: List<AgentTaskRef> = emptyList(),
     @SerialName("created_at") val createdAt: String,
+    val recording: MeetingRecording? = null,
 )
+
+@Serializable
+data class MeetingRecording(val id: String, val mime: String, val size: Int)
+
+@Serializable
+data class MeetingStart(
+    @SerialName("meeting_id") val meetingId: String,
+    @SerialName("message_id") val messageId: String,
+    val ticket: String,
+    val capture: Boolean,
+)
+
+@Serializable
+data class MeetingBody(val mode: String, val target: String, val client: String = "android")
+
+@Serializable
+data class RecordingTicket(val ticket: String)
 
 /** Another bot wrote this `user` message: a delegated task (`task`) or the report of a hand-off (`report`). */
 @Serializable
@@ -310,6 +329,12 @@ class PiBotApi(private val http: OkHttpClient, private val json: Json = API_JSON
         call(url, "POST", "/auth/password", token, PasswordBody(old, new))
 
     fun me(url: ServerUrl, token: String): Me = call(url, "GET", "/me", token)
+
+    fun startMeeting(url: ServerUrl, token: String, botId: String, mode: String, target: String): MeetingStart =
+        call(url, "POST", "/bots/$botId/meetings", token, MeetingBody(mode, target))
+
+    fun recordingTicket(url: ServerUrl, token: String, botId: String, messageId: String): RecordingTicket =
+        call(url, "POST", "/bots/$botId/messages/$messageId/recording/ticket", token, EmptyBody())
 
     fun preferences(url: ServerUrl, token: String): DevelopmentPreferences = call(url, "GET", "/me/preferences", token)
 

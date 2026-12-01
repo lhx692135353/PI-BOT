@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from './icons.js';
 
-export function AttachmentMenu({ disabled, onFiles }: { disabled: boolean; onFiles: () => void }) {
+export function AttachmentMenu({ disabled, onFiles, meeting, onLive, onMeeting }: { disabled: boolean; onFiles: () => void; meeting?: boolean; onLive?: () => void; onMeeting?: () => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -45,6 +45,8 @@ export function AttachmentMenu({ disabled, onFiles }: { disabled: boolean; onFil
     <button type="button" ref={trigger} className="attach ghost" disabled={unavailable} aria-label="添加附件" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen(value => !value)}><Icon name="plus" /></button>
     {open && <div className="attachment-menu" role="menu" aria-label="添加附件" id={menuId}>
       <button type="button" role="menuitem" disabled={disabled} title="选择文件，每份最多 10 MiB" onClick={() => { close(); onFiles(); }}>文件</button>
+      {meeting && <button type="button" role="menuitem" disabled={disabled} onClick={() => { close(); onLive?.(); }}>实时翻译</button>}
+      {meeting && <button type="button" role="menuitem" disabled={disabled} onClick={() => { close(); onMeeting?.(); }}>开会</button>}
     </div>}
   </div>;
 }

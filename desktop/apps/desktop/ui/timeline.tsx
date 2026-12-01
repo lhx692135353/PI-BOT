@@ -17,6 +17,7 @@ import { ATTACHMENT_LIMIT_HINT, IMAGE_TYPES, imageSource, withinAttachmentLimit,
 import { MessagePicture, readImages } from './images.js';
 import { readDrafts, stageDrafts, flushDrafts } from './drafts.js';
 import { Icon } from './icons.js';
+import { onMeetingActivity, startMeetingCapture, stopMeetingCapture } from './meeting-audio.js';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' });
@@ -115,15 +116,27 @@ function ReportFiles({ message, hidden = new Set<string>(), media }: { message: 
   </button>)}{error&&<p role="alert" className="error">{error}</p>}</div>;
 }
 
-function ReplyBubbles({ message }: { message: Message }) {
+function ReplyBubbles({ message, listening }: { message: Message; listening?: boolean }) {
   const segments = uniqueById(liveReplySegments(message));
   const legacy = segments.length ? [] : (message.progress ?? []);
   const tail = segments.some(s=>s.phase === 'answer') ? '' : message.content;
   return <>
     <Progress lines={legacy} />
+    {message.recording && <Recording message={message} />}
     {segments.map(s => <div className="reply-segment" key={s.id}><div className="bubble markdown"><Markdown text={s.text} /></div><time className="meta">{time(s.created_at)}</time></div>)}
-    {tail ? <div className="bubble markdown"><Markdown text={tail} /></div> : !segments.length && message.status === 'running' ? <div className="typing"><i /><i /><i /></div> : null}
+    {tail ? <div className="bubble markdown"><Markdown text={tail} /></div> : listening ? <div className="typing listening" role="status">正在收听<span className="typing"><i /><i /><i /></span></div> : !segments.length && message.status === 'running' ? <div className="typing"><i /><i /><i /></div> : null}
   </>;
+}
+
+function Recording({ message }: { message: Message }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let live = true;
+    void call<{ url: string }>('meetingRecording', { botId: message.bot_id, messageId: message.id }).then((result) => { if (live) setUrl(result.url); }).catch(() => {});
+    return () => { live = false; };
+  }, [message.bot_id, message.id]);
+  if (!url) return null;
+  return <audio className="meeting-recording" controls src={url} preload="none" />;
 }
 
 function MessageAssets({message,online,onSent}:{message:Message;online:boolean;onSent(messages:Message[]):void}) {
@@ -394,9 +407,36 @@ export function Timeline({ bot, messages, hasMore, loading = false, mood, online
     }
     finally { submitting.current = false; setSending(false); }
   };
+  const [meetingAsr, setMeetingAsr] = useState(false);
+  const [targets, setTargets] = useState<{ id: string; label: string; online: boolean }[]>([]);
+  const [picker, setPicker] = useState<'live' | 'minutes' | null>(null);
+  const [capturing, setCapturing] = useState(false);
+  useEffect(() => {
+    if (!online) return;
+    void call<{ meeting_asr: boolean; device_id: string | null; devices: { id: string; label: string; online: boolean; revoked_at: string | null }[] }>('meetingInfo').then((info) => {
+      setMeetingAsr(info.meeting_asr);
+      setTargets(info.devices.filter((device) => !device.revoked_at && device.id !== info.device_id));
+    }).catch(() => setMeetingAsr(false));
+  }, [online, bot.id]);
+  useEffect(() => onMeetingActivity(setCapturing), []);
+  const beginMeeting = async (target: string) => {
+    if (!picker) return;
+    const mode = picker;
+    setPicker(null);
+    try {
+      const started = await call<{ ticket: string; capture: boolean }>('meetingStart', { botId: bot.id, mode, target });
+      if (started.capture) {
+        const status = await call<{ serverUrl: string | null }>('status');
+        if (!status.serverUrl) throw new Error('尚未连接服务器');
+        await startMeetingCapture(status.serverUrl, started.ticket, (message) => showNotice(message));
+      }
+    } catch (e) { setError(errorText(e)); }
+  };
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) { e.preventDefault(); void send(); }
   };
+  const ordered = uniqueById(messages);
+  const listeningIds = new Set(ordered.filter((m, index) => m.role === 'assistant' && m.status === 'running' && !m.content.trim() && (ordered[index - 1]?.content === '实时翻译' || ordered[index - 1]?.content === '开会')).map((m) => m.id));
   let lastDay = '';
   return (
     <>
@@ -424,7 +464,7 @@ export function Timeline({ bot, messages, hasMore, loading = false, mood, online
             <p className="muted">{bot.is_main ? '我是 Pi Bot，你的主智能体。查资料、写作、整理文件，或只是聊聊天，都可以直接找我。' : bot.persona ? bot.persona.slice(0, 140) : '告诉我你想做什么。我的资料都放在自己的资料库里，随时可以在文件管理器中查看。'}</p>
           </div>
         )}
-        {uniqueById(messages).map(m => {
+        {ordered.map(m => {
           const d = day(m.created_at);
           const separator = d !== lastDay ? <div className="day" key={`d-${m.id}`}><span>{d}</span></div> : null;
           lastDay = d;
@@ -439,7 +479,7 @@ export function Timeline({ bot, messages, hasMore, loading = false, mood, online
           ) : (
             <div className="msg bot" key={m.id} data-message={m.id}>
               <div className="body">
-                <ReplyBubbles message={m} />
+                <ReplyBubbles message={m} listening={listeningIds.has(m.id)} />
                 <Delegations tasks={m.agent_tasks ?? []} onSelect={setConversationTask} />
                 <MessageAssets message={m} online={online} onSent={messages=>onSent({messages,has_more:hasMore})}/>
                 <span className="meta">
@@ -466,11 +506,21 @@ export function Timeline({ bot, messages, hasMore, loading = false, mood, online
         </div>
         <div className="input">
           <input ref={documentPicker} type="file" multiple hidden onChange={e=>{const files=Array.from(e.target.files??[]);void addFiles(files);e.target.value='';}} />
-          <AttachmentMenu key={bot.id} disabled={!online || sending || reading} onFiles={() => documentPicker.current?.click()} />
+          <AttachmentMenu key={bot.id} disabled={!online || sending || reading} meeting={meetingAsr} onLive={() => setPicker('live')} onMeeting={() => setPicker('minutes')} onFiles={() => documentPicker.current?.click()} />
           <textarea value={text} onChange={e => setText(e.target.value)} onKeyDown={key} onPaste={e => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); void addFiles(files); } }} rows={Math.min(8, Math.max(1, text.split('\n').length))} placeholder={`给 ${bot.name} 发消息`} aria-label="消息输入" />
+          {capturing && <button type="button" className="ghost" onClick={stopMeetingCapture}>结束</button>}
           <button className="send" disabled={(!text.trim() && !images.length && !documents.length) || !online || sending || reading || documentBusy} onClick={send} title="发送（Enter）" aria-label="发送消息"><Icon name="arrow" size={19} /></button>
         </div>
       </div>
+      {picker && <div className="approval" role="dialog" aria-label={picker === 'live' ? '选择实时翻译的收音来源' : '选择开会的收音来源'}>
+        <strong>{picker === 'live' ? '实时翻译听哪里' : '开会听哪里'}</strong>
+        <p className="muted small">电脑会同时收录系统声音和麦克风，手机会收录麦克风。</p>
+        <div className="row-end">
+          <button type="button" onClick={() => void beginMeeting('local')}>这台电脑</button>
+          {targets.filter((device) => device.online).map((device) => <button type="button" key={device.id} onClick={() => void beginMeeting(device.id)}>{device.label}</button>)}
+          <button type="button" className="ghost" onClick={() => setPicker(null)}>取消</button>
+        </div>
+      </div>}
     </>
   );
 }

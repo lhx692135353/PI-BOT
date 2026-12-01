@@ -3,7 +3,7 @@ import { ClientUpdater } from './client-updater.js';
 import { hasActiveWork, type UpdatePlatform } from './update-policy.js';
 import { errorInfo, httpErrorInfo } from "@pi-bot/runtime-contracts";
 import { protectWindowsDirectory } from '../../../packages/service/src/windows.js';
-import { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, nativeTheme, powerMonitor } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, shell, dialog, nativeImage, nativeTheme, powerMonitor } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join, basename, dirname } from 'node:path';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
@@ -197,7 +197,13 @@ else {
       window.webContents.on('render-process-gone', (_event,detail) => diagnostic('render-process-gone',detail.reason));
       window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       window.webContents.on('will-navigate', event => event.preventDefault());
-      window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+      window.webContents.session.setPermissionRequestHandler((_contents, permission, callback) => callback(['media', 'microphone', 'display-capture', 'audioCapture'].includes(permission)));
+      window.webContents.session.setDisplayMediaRequestHandler((_request, callback) => {
+        desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
+          const source = sources[0];
+          callback(source ? { video: source, audio: 'loopback' } : {});
+        }).catch(() => callback({}));
+      });
       window.once('ready-to-show', () => { if (window) present(window); });
       window.on('close', () => {
         if (!window) return;

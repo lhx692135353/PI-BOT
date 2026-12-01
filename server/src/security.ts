@@ -43,6 +43,36 @@ export async function readVoiceTicket(token: string, s: Settings) {
   if (typeof botId !== "string" || typeof userId !== "string") throw new HttpError(401, "认证失败");
   return { userId, botId, keyVersion:typeof payload.kv==="number"?payload.kv:0, client:typeof payload.client==="string"?payload.client:"legacy", deviceId:typeof payload.did==="string"?payload.did:undefined };
 }
+/** Short-lived credential for `/ws/meeting`. The provider key stays on the server. */
+export const issueMeetingTicket = (userId: string, meetingId: string, s: Settings) =>
+  new SignJWT({ typ: "meeting", meeting: meetingId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + 60)
+    .sign(secret(s));
+export async function readMeetingTicket(token: string, s: Settings) {
+  const payload = await verifyToken(token, s, "meeting");
+  const meetingId = payload.meeting;
+  const userId = payload.sub;
+  if (typeof meetingId !== "string" || typeof userId !== "string") throw new HttpError(401, "认证失败");
+  return { userId, meetingId };
+}
+/** Lets a player fetch one recording without a signed device request. */
+export const issueRecordingTicket = (userId: string, messageId: string, s: Settings) =>
+  new SignJWT({ typ: "recording", message: messageId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + 6 * 3600)
+    .sign(secret(s));
+export async function readRecordingTicket(token: string, s: Settings) {
+  const payload = await verifyToken(token, s, "recording");
+  const messageId = payload.message;
+  const userId = payload.sub;
+  if (typeof messageId !== "string" || typeof userId !== "string") throw new HttpError(401, "认证失败");
+  return { userId, messageId };
+}
 export const issueToken = (u: Row, s: Settings) =>
   new SignJWT({ typ: "user", role: u.role })
     .setProtectedHeader({ alg: "HS256" })

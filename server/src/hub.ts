@@ -17,7 +17,8 @@ export type UserEvent =
   | { type: "delta"; bot_id: string; message_id: string; content: string }
   | { type: "presence"; online: boolean; device_id: string; device_online: boolean }
   | { type: "bots" }
-  | { type: "call"; bot_id: string; call_id: string; phase: CallPhase; reason?: string };
+  | { type: "call"; bot_id: string; call_id: string; phase: CallPhase; reason?: string }
+  | { type: "meeting_capture"; ticket: string; meeting_id: string; bot_id: string; mode: "live" | "minutes"; device_id: string };
 type Pending = {
   resolve(value: unknown): void;
   reject(error: Error): void;

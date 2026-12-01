@@ -27,6 +27,7 @@ import { failOrphanedDeviceRuns } from "./runs.js";
 import { WebSearch } from "./search.js";
 import { AgentDispatcher } from "./agents.js";
 import { VoiceHub } from "./voice.js";
+import { bindMeetings, MeetingHub } from "./meeting.js";
 
 export async function bootstrapAdmin(db: Database, s: Settings) {
   await db.tx(async (tx) => {
@@ -268,7 +269,9 @@ export async function createApp(
   const dispatcher = new AgentDispatcher(db, s, hub);
   const voice = new VoiceHub(db, s, hub, dispatcher);
   dispatcher.setAnnouncer(voice);
-  await sockets(app, db, s, hub, dispatcher, voice);
+  const meeting = new MeetingHub(db, s, hub);
+  bindMeetings(meeting);
+  await sockets(app, db, s, hub, dispatcher, voice, meeting);
   // onClose runs in reverse registration order; stop sends before sockets close the database.
   app.addHook("onClose", async () => { await push?.stop(); });
   push?.start();

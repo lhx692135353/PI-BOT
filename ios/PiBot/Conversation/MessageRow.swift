@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import PiBotKit
 
@@ -8,6 +9,7 @@ struct MessageRow: View {
     let bubbleWidth: CGFloat
     let viewportHeight: CGFloat
     let onOpenBot: (String) -> Void
+    var listening = false
     @State private var selectedTask: AgentTaskRef?
     @State private var artifactError: String?
     @State private var displayedImages: Set<String> = []
@@ -80,12 +82,13 @@ struct MessageRow: View {
                 }
                 .frame(maxWidth: bubbleWidth, alignment: user ? .trailing : .leading)
             }
+            if !user, message.recording != nil { MeetingPlayer(message: message).frame(maxWidth: bubbleWidth, alignment: .leading) }
             if (user && !message.content.isEmpty) || (!user && (showContent || message.liveReplySegments.isEmpty)) {
                 if !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     bubble(message.content, user: user, markdown: !user)
                         .opacity(message.isPending ? 0.78 : 1)
                 } else if message.status == "running" {
-                    placeholder("思考中…")
+                    placeholder(listening ? "正在收听" : "思考中…")
                 } else if message.status == "cancelled" {
                     placeholder("已停止")
                 }
@@ -228,5 +231,24 @@ struct ApprovalCard: View {
             defer { deciding = false }
             do { try await store.decide(approval, decision: decision) } catch { self.error = errorText(error) }
         }
+    }
+}
+
+private struct MeetingPlayer: View {
+    @Environment(AppStore.self) private var store
+    let message: Message
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        Button(player == nil ? "播放录音" : "停止") {
+            if player != nil { player?.pause(); player = nil; return }
+            Task {
+                guard let url = try? await store.recordingURL(botId: message.botId, messageId: message.id) else { return }
+                let next = AVPlayer(url: url)
+                player = next
+                next.play()
+            }
+        }
+        .buttonStyle(.bordered)
     }
 }
