@@ -6,14 +6,16 @@ import { api, ApiError, session, type CatalogModel, type ComposioSettings, type 
 import "./style.css";
 import { ImageGenerationPage } from "./image-generation.js";
 import { MemoryEmbeddingPage } from "./memory-embedding.js";
+import { MeetingAsrPage } from "./meeting-asr.js";
 
-type Page = "overview" | "users" | "models" | "devices" | "usage" | "composio" | "jev" | "image-generation" | "memory-embedding";
+type Page = "overview" | "users" | "models" | "devices" | "usage" | "composio" | "jev" | "image-generation" | "memory-embedding" | "meeting-asr";
 const PAGES: { id: Page; label: string }[] = [
   { id: "overview", label: "概览" },
   { id: "users", label: "用户" },
   { id: "models", label: "模型" },
   { id: "image-generation", label: "生图" },
   { id: "memory-embedding", label: "记忆检索" },
+  { id: "meeting-asr", label: "会议识别" },
   { id: "devices", label: "电脑设备" },
   { id: "usage", label: "用量" },
   { id: "composio", label: "连接器" },
@@ -849,6 +851,7 @@ function App() {
         {page === "models" && <ModelsPage />}
         {page === "image-generation" && <ImageGenerationPage />}
         {page === "memory-embedding" && <MemoryEmbeddingPage />}
+        {page === "meeting-asr" && <MeetingAsrPage />}
         {page === "devices" && <DevicesPage />}
         {page === "usage" && <UsagePage />}
         {page === "composio" && <ComposioPage />}

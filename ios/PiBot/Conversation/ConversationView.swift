@@ -23,6 +23,8 @@ struct ConversationView: View {
     @State private var settleTask: Task<Void, Never>?
     @State private var firstRow: (id: String, frame: CGRect)?
     @State private var followTail = false
+    @State private var meetingMode: MeetingMode?
+    @State private var capture = MeetingCapture.shared
 
     var body: some View {
         Group {
@@ -48,6 +50,7 @@ struct ConversationView: View {
             historyLoad = HistoryLoadState()
             store.activeBotId = botId
             store.hydrate(botId)
+            _ = try? await store.refreshMe()
             await load()
         }
         .onDisappear {
@@ -137,11 +140,16 @@ struct ConversationView: View {
                 } else if let call, !call.local {
                     note("正在其他设备通话")
                 }
+                if capture.active {
+                    Button("结束收听") { capture.stop() }
+                        .font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
+                }
                 Composer(
                     botId: botId, botName: bot.name,
                     text: Binding(get: { store.drafts[botId] ?? "" }, set: { store.drafts[botId] = $0.isEmpty ? nil : $0 }),
                     callEnabled: !(call?.local == true || call?.botId == botId),
                     onCall: startCall,
+                    meeting: { meetingMode = $0 },
                     onSend: { text, requestId, images, documents in
                         error = nil
                         followTail = true
@@ -154,6 +162,15 @@ struct ConversationView: View {
                         }
                     }
                 ).id(botId)
+                .confirmationDialog(meetingMode == .live ? "实时翻译听哪里" : "开会听哪里", isPresented: Binding(get: { meetingMode != nil }, set: { if !$0 { meetingMode = nil } }), titleVisibility: .visible) {
+                    Button("这台手机") { let mode = meetingMode; meetingMode = nil; if let mode { beginMeeting(mode, "local") } }
+                    ForEach(store.devices.filter { $0.online && $0.revokedAt == nil }) { device in
+                        Button(device.label) { let mode = meetingMode; meetingMode = nil; if let mode { beginMeeting(mode, device.id) } }
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("电脑同时收录系统声音和麦克风，这台手机只收录麦克风。")
+                }
             }
         }
         .toolbar {
@@ -240,6 +257,18 @@ struct ConversationView: View {
         }
     }
 
+    private func beginMeeting(_ mode: MeetingMode, _ target: String) {
+        Task {
+            do {
+                let started = try await store.startMeeting(botId: botId, mode: mode == .live ? "live" : "minutes", target: target)
+                guard started.capture, let session = store.session, let url = URL(string: try session.url.meetingSocket(ticket: started.ticket)) else { return }
+                try await capture.start(url: url)
+            } catch {
+                self.error = errorText(error)
+            }
+        }
+    }
+
     private func stack(_ bot: Bot, timeline: Timeline, bubbleWidth: CGFloat, viewport: CGFloat, proxy: ScrollViewProxy) -> some View {
         LazyVStack(spacing: 10) {
             if timeline.hasMore, !timeline.messages.isEmpty {
@@ -256,8 +285,10 @@ struct ConversationView: View {
             if timeline.loaded && timeline.messages.isEmpty && historyLoad.error == nil {
                 Intro(bot: bot)
             }
-            ForEach(timeline.messages) { message in
-                MessageRow(message: message, bubbleWidth: bubbleWidth, viewportHeight: viewport, onOpenBot: onOpenBot)
+            ForEach(Array(timeline.messages.enumerated()), id: \.element.id) { index, message in
+                let previous = index > 0 ? timeline.messages[index - 1].content : ""
+                let listening = message.role != "user" && message.status == "running" && message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (previous == "实时翻译" || previous == "开会")
+                MessageRow(message: message, bubbleWidth: bubbleWidth, viewportHeight: viewport, onOpenBot: onOpenBot, listening: listening)
                     .id(message.id)
                     .background {
                         if message.id == timeline.messages.first?.id {

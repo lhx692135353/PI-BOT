@@ -33,6 +33,17 @@ data class ServerUrl(val base: String) {
         }
         return "$socket/ws/voice?$query"
     }
+
+    fun meetingSocket(ticket: String): String {
+        val socket = when {
+            base.startsWith("https://") -> "wss://" + base.removePrefix("https://")
+            base.startsWith("http://") -> "ws://" + base.removePrefix("http://")
+            else -> error("服务器地址无效")
+        }
+        return "$socket/ws/meeting?ticket=${URLEncoder.encode(ticket, "UTF-8")}"
+    }
+
+    fun recordingUrl(ticket: String): String = "$base/meeting-recordings?ticket=${URLEncoder.encode(ticket, "UTF-8")}"
 }
 
 fun parseServerUrl(raw: String): ServerUrl {

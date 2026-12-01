@@ -138,6 +138,26 @@ public final class PiBotAPI: @unchecked Sendable {
         }
     }
 
+    public struct MeetingStart: Decodable, Sendable {
+        public var meetingId: String
+        public var messageId: String
+        public var ticket: String
+        public var capture: Bool
+        enum CodingKeys: String, CodingKey { case meetingId = "meeting_id", messageId = "message_id", ticket, capture }
+    }
+
+    public func startMeeting(_ url: ServerURL, token: String, botId: String, mode: String, target: String) async throws -> MeetingStart {
+        struct Body: Encodable { var mode: String; var target: String; var client = "ios" }
+        return try await call(url, "POST", "/bots/\(botId)/meetings", token: token, body: Body(mode: mode, target: target))
+    }
+
+    public func recordingTicket(_ url: ServerURL, token: String, botId: String, messageId: String) async throws -> String {
+        struct Empty: Encodable {}
+        struct Ticket: Decodable { var ticket: String }
+        let result: Ticket = try await call(url, "POST", "/bots/\(botId)/messages/\(messageId)/recording/ticket", token: token, body: Empty())
+        return result.ticket
+    }
+
     public func uploadDocument(_ url: ServerURL, token: String, botId: String, id: String, name: String, data: Data, progress: @MainActor @Sendable (Int) -> Void) async throws -> ReportAttachment {
         guard !data.isEmpty, data.count <= 10 * 1024 * 1024 else { throw APIError(status: 413, message: "文件不能为空，每份最多 10 MiB") }
         struct Begin: Encodable { let request_id: String; let name: String; let size: Int }

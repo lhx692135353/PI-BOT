@@ -123,6 +123,8 @@ class PiBotRepository(
     val bots: StateFlow<List<Bot>?> = _bots.asStateFlow()
     private val _devices = MutableStateFlow<List<Device>>(emptyList())
     val devices: StateFlow<List<Device>> = _devices.asStateFlow()
+    private val _meetingAsr = MutableStateFlow(false)
+    val meetingAsr: StateFlow<Boolean> = _meetingAsr.asStateFlow()
     private val _cloudComputer = MutableStateFlow<CloudComputer?>(null)
     /** The always-available server-side computer shown next to the user's own; null when disabled. */
     val cloudComputer: StateFlow<CloudComputer?> = _cloudComputer.asStateFlow()
@@ -186,6 +188,7 @@ class PiBotRepository(
         previous?.user?.id?.let { userId -> timelineStore?.let { store -> scope.launch(io) { store.clear(userId) } } }
         _computer.value = ComputerStatus()
         _devices.value = emptyList()
+        _meetingAsr.value = false
         _cloudComputer.value = null
         _liveCall.value = null
         _voiceNotice.value = null
@@ -267,6 +270,16 @@ class PiBotRepository(
         _computer.value = it.computer
         _devices.value = it.devices.distinctBy { d -> d.id }
         _cloudComputer.value = it.cloudComputer
+        _meetingAsr.value = it.meetingAsr
+    }
+
+    suspend fun startMeeting(botId: String, mode: String, target: String): MeetingStart =
+        authed { url, token -> api.startMeeting(url, token, botId, mode, target) }
+
+    suspend fun recordingUrl(botId: String, messageId: String): String {
+        val account = _session.value ?: error("请先登录")
+        val ticket = authed { url, token -> api.recordingTicket(url, token, botId, messageId) }
+        return ServerUrl(account.serverUrl).recordingUrl(ticket.ticket)
     }
 
     suspend fun preferences(): DevelopmentPreferences = authed { u, t -> api.preferences(u, t) }

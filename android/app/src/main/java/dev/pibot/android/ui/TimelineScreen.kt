@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,6 +113,7 @@ import dev.pibot.android.domain.mood
 import dev.pibot.android.domain.relayLabel
 import dev.pibot.android.face.PiBotFace
 import dev.pibot.android.face.seedOf
+import dev.pibot.android.voice.MeetingCapture
 import kotlinx.coroutines.launch
 
 /** Older history starts loading this many messages before the top is reached. */
@@ -134,6 +136,9 @@ fun TimelineScreen(
     val bot by remember(repository, botId) { repository.bot(botId) }.collectAsStateWithLifecycle(null)
     val timeline by remember(repository, botId) { repository.timeline(botId) }.collectAsStateWithLifecycle(Timeline())
     val devices by repository.devices.collectAsStateWithLifecycle()
+    val meetingAsr by repository.meetingAsr.collectAsStateWithLifecycle()
+    var meetingMode by remember(botId) { mutableStateOf<String?>(null) }
+    var capturing by remember { mutableStateOf(MeetingCapture.active) }
     val scope = rememberCoroutineScope()
     var error by remember(botId) { mutableStateOf<String?>(null) }
     var loadingMore by remember(botId) { mutableStateOf(false) }
@@ -152,6 +157,29 @@ fun TimelineScreen(
             repository.clearVoiceNotice()
         }
     }
+    val beginMeeting: (String, String) -> Unit = { mode, target ->
+        scope.launch {
+            runCatching {
+                val started = repository.startMeeting(botId, mode, target)
+                if (started.capture) {
+                    val account = repository.session.value ?: error("请先登录")
+                    MeetingCapture.start(dev.pibot.android.domain.parseServerUrl(account.serverUrl).meetingSocket(started.ticket))
+                    capturing = true
+                }
+            }.onFailure { error = errorText(it) }
+        }
+    }
+    var pendingMeeting by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val meetingMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingMeeting
+        pendingMeeting = null
+        if (granted && pending != null) beginMeeting(pending.first, pending.second)
+        else if (pending != null) error = "需要麦克风权限才能开会"
+    }
+    val chooseMeeting: (String, String) -> Unit = { mode, target ->
+        if (target != "local" || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginMeeting(mode, target)
+        else { pendingMeeting = mode to target; meetingMic.launch(Manifest.permission.RECORD_AUDIO) }
+    }
     val startCall = {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             VoiceCallService.start(context, botId)
@@ -165,6 +193,7 @@ fun TimelineScreen(
 
     LaunchedEffect(botId) {
         repository.hydrate(botId)
+        runCatching { repository.refreshMe() }
         runCatching {
             coroutineScope {
                 val botJob = async { repository.refreshBot(botId) }
@@ -311,7 +340,11 @@ fun TimelineScreen(
                                 }
                             }
                         }
-                        items(reversed, key = { it.id }) { message -> MessageItem(message, onOpenBot, repository, viewport.height() / androidx.compose.ui.platform.LocalDensity.current.density) }
+                        itemsIndexed(reversed, key = { _, message -> message.id }) { index, message ->
+                            val previous = reversed.getOrNull(index + 1)?.content.orEmpty()
+                            val listening = message.role != "user" && message.status == "running" && message.content.isBlank() && (previous == "实时翻译" || previous == "开会")
+                            MessageItem(message, onOpenBot, repository, viewport.height() / androidx.compose.ui.platform.LocalDensity.current.density, listening)
+                        }
                         if (displayTimeline.hasMore && displayTimeline.messages.isNotEmpty()) {
                             item(key = "older") {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -356,7 +389,24 @@ fun TimelineScreen(
                 Text("正在其他设备通话", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             val callBlocked = call?.local == true || call?.botId == botId
-            Composer(botId, current.name, draft, onDraftChange, onCall = startCall, callEnabled = !callBlocked, repository = repository) { text, requestId, images, documentIds ->
+            if (capturing) TextButton(onClick = { MeetingCapture.stop(); capturing = false }) { Text("结束收听") }
+            if (meetingMode != null) {
+                AlertDialog(
+                    onDismissRequest = { meetingMode = null },
+                    title = { Text(if (meetingMode == "live") "实时翻译听哪里" else "开会听哪里") },
+                    text = { Text("电脑同时收录系统声音和麦克风，这台手机只收录麦克风。") },
+                    confirmButton = {
+                        Column {
+                            TextButton(onClick = { val mode = meetingMode; meetingMode = null; if (mode != null) chooseMeeting(mode, "local") }) { Text("这台手机") }
+                            devices.filter { it.online && it.revokedAt == null }.forEach { device ->
+                                TextButton(onClick = { val mode = meetingMode; meetingMode = null; if (mode != null) chooseMeeting(mode, device.id) }) { Text(device.label) }
+                            }
+                        }
+                    },
+                    dismissButton = { TextButton(onClick = { meetingMode = null }) { Text("取消") } },
+                )
+            }
+            Composer(botId, current.name, draft, onDraftChange, onCall = startCall, callEnabled = !callBlocked, meetingAsr = meetingAsr, onMeeting = { meetingMode = it }, repository = repository) { text, requestId, images, documentIds ->
                 error = null
                 try { repository.send(botId, text, requestId, images, documentIds); true }
                 catch (e: Exception) { error = errorText(e); false }
@@ -406,7 +456,7 @@ private fun RelayItem(message: Message, from: FromBot, onOpenBot: (String) -> Un
 }
 
 @Composable
-private fun MessageItem(message: Message, onOpenBot: (String) -> Unit, repository: PiBotRepository, viewportHeight: Float) {
+private fun MessageItem(message: Message, onOpenBot: (String) -> Unit, repository: PiBotRepository, viewportHeight: Float, listening: Boolean = false) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var displayedImages by remember(message.id) { mutableStateOf(setOf<String>()) }
@@ -491,13 +541,23 @@ private fun MessageItem(message: Message, onOpenBot: (String) -> Unit, repositor
                     Spacer(Modifier.height(6.dp))
                 }
                 val pending = message.isPending
+                if (!user && message.recording != null) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                val url = repository.recordingUrl(message.botId, message.id)
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(url), "audio/wav").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            }.onFailure { artifactError = errorText(it) }
+                        }
+                    }) { Text("播放录音") }
+                }
                 if (user && message.content.isNotBlank() || !user && (showContent || message.liveReplySegments.isEmpty())) {
                     when {
                         message.content.isNotBlank() -> CopyableMessage(
                             text = message.content, modifier = if (pending) bubble.alpha(0.78f) else bubble,
                             markdown = !user, color = if (user) Color.White else Ink,
                         )
-                        message.status == "running" -> Box(bubble) { Text("思考中…", color = Muted) }
+                        message.status == "running" -> Box(bubble) { Text(if (listening) "正在收听" else "思考中…", color = Muted) }
                         message.status == "cancelled" -> Box(bubble) { Text("已停止", color = Muted) }
                     }
                 }
@@ -637,7 +697,7 @@ private fun CallOverlay(bot: Bot, call: LiveCall, onMute: (Boolean) -> Unit, onH
 }
 
 @Composable
-private fun Composer(botId: String, botName: String, text: String, onTextChange: (String) -> Unit, onCall: () -> Unit, callEnabled: Boolean, repository: PiBotRepository, onSend: suspend (String, String, List<ChatImage>, List<String>) -> Boolean) {
+private fun Composer(botId: String, botName: String, text: String, onTextChange: (String) -> Unit, onCall: () -> Unit, callEnabled: Boolean, meetingAsr: Boolean = false, onMeeting: (String) -> Unit = {}, repository: PiBotRepository, onSend: suspend (String, String, List<ChatImage>, List<String>) -> Boolean) {
     var documentIds by rememberSaveable(botId) { mutableStateOf(emptyList<String>()) }
     var retryDocuments by rememberSaveable(botId) { mutableStateOf(emptyList<String>()) }
     val currentText by rememberUpdatedState(text)
@@ -765,6 +825,10 @@ private fun Composer(botId: String, botName: String, text: String, onTextChange:
                         attachmentMenuOpen = false
                         pickDocument()
                     })
+                    if (meetingAsr) {
+                        DropdownMenuItem(text = { Text("实时翻译") }, enabled = !sending && !reading, onClick = { attachmentMenuOpen = false; onMeeting("live") })
+                        DropdownMenuItem(text = { Text("开会") }, enabled = !sending && !reading, onClick = { attachmentMenuOpen = false; onMeeting("minutes") })
+                    }
                 }
             }
             TextField(

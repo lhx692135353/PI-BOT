@@ -22,6 +22,14 @@ public struct ServerURL: Hashable, Sendable {
         return "\(try socketBase())/ws/voice?\(query)"
     }
 
+    public func meetingSocket(ticket: String) throws -> String {
+        "\(try socketBase())/ws/meeting?ticket=\(formEncode(ticket))"
+    }
+
+    public func recordingURL(ticket: String) -> String {
+        "\(base)/meeting-recordings?ticket=\(formEncode(ticket))"
+    }
+
     private func socketBase() throws -> String {
         if base.hasPrefix("https://") { return "wss://" + base.dropFirst("https://".count) }
         if base.hasPrefix("http://") { return "ws://" + base.dropFirst("http://".count) }

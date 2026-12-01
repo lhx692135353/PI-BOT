@@ -12,6 +12,7 @@ struct Composer: View {
     let callEnabled: Bool
     let onCall: () -> Void
     @Environment(AppStore.self) private var store
+    var meeting: ((MeetingMode) -> Void)? = nil
     let onSend: (String, String, [ChatImage], [String]) async -> Bool
     @State private var files: [FileDraft] = []
     @State private var uploads: [String: Task<Void, Never>] = [:]
@@ -86,6 +87,10 @@ struct Composer: View {
                     }
                     Button("照片", systemImage: "photo") { if hasAttachmentSlot() { showingPhotos = true } }
                     Button("文件", systemImage: "doc") { if hasAttachmentSlot() { importing = true } }
+                    if store.meetingAsr {
+                        Button("实时翻译", systemImage: "waveform") { meeting?(.live) }
+                        Button("开会", systemImage: "person.2") { meeting?(.minutes) }
+                    }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 40, height: 40)
                 }

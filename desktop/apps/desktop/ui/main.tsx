@@ -19,6 +19,7 @@ import { ThemeToggle } from './theme.js';
 import { getSkin, SkinPicker, syncSkinFromServer } from './skin.js';
 import { IronManIntro } from './ironman-intro.js';
 import { Icon } from './icons.js';
+import { onMeetingActivity, startMeetingCapture, stopMeetingCapture } from './meeting-audio.js';
 import './style.css';
 
 const ORANGE = DEFAULT_AVATAR;
@@ -243,6 +244,10 @@ function Inspector({ bot, currentDeviceId, onClose, onOpenLibrary }: { bot: Bot;
 function App() {
   const [service, setService] = useState(false);
   const [account, setAccount] = useState<AccountState | null>(null);
+  const accountRef = useRef(account);
+  accountRef.current = account;
+  const [capturing, setCapturing] = useState(false);
+  useEffect(() => onMeetingActivity(setCapturing), []);
   const [bots, setBots] = useState<Bot[]>([]);
   const [botsLoaded, setBotsLoaded] = useState(false);
   const [models, setModels] = useState<ModelOption[]>([]);
@@ -355,6 +360,10 @@ function App() {
         return { ...p, [event.bot_id]: { ...page, messages: page.messages.map(m => (m.id === event.message_id && m.status === 'running' && m.stream_seq===undefined ? { ...m, content: event.content } : m)) } };
       });
       else if (event.type === 'activity') setActivities(a => { const next = { ...a }; if (event.activity) next[event.botId] = event.activity; else delete next[event.botId]; return next; });
+      else if (event.type === 'meeting_capture') {
+        const server = accountRef.current?.serverUrl;
+        if (server) void startMeetingCapture(server, event.ticket, (message) => showNotice(message)).catch((error) => showNotice(errorText(error)));
+      }
     });
     // The service may connect before the renderer subscribes to its events.
     loadStatus();
@@ -456,6 +465,7 @@ function App() {
                   <span className="muted small cli-path" title={bot.cli_directory ?? undefined}>{bot.runtime === 'cursor' || bot.runtime === 'codex' ? `${bot.runtime === 'cursor' ? '本机 Cursor' : '本机 Codex'} · ${bot.cli_directory}` : `${bot.is_main ? '主智能体 · ' : ''}${models.find(m => m.id === bot.model_id)?.name ?? '默认模型'}`}</span>
                 </span>
               </button>
+              {capturing && <button type="button" className="ghost" onClick={stopMeetingCapture}>结束收听</button>}
               <button type="button" className="ghost icon-button" title="打开手机预览" aria-label="打开手机预览" onClick={() => setPhoneTarget({ botId: bot.id, deviceId: null })}><Icon name="phone" /></button>
               <button type="button" className={`ghost icon-button${inspector ? ' selected' : ''}`} title={inspector ? '收起资料面板' : '打开目标和资料库'} aria-label={inspector ? '收起资料面板' : '打开目标和资料库'} aria-expanded={inspector} onClick={() => setInspector(open => !open)}><Icon name="panel" /></button>
             </header>

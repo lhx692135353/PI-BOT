@@ -152,14 +152,16 @@ public struct Me: Decodable, Sendable {
     public var computer: ComputerStatus
     public var devices: [Device]
     public var cloudComputer: CloudComputer?
+    public var meetingAsr: Bool
 
-    enum CodingKeys: String, CodingKey { case user, computer, devices, cloudComputer = "cloud_computer" }
+    enum CodingKeys: String, CodingKey { case user, computer, devices, cloudComputer = "cloud_computer", meetingAsr = "meeting_asr" }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         user = try c.decode(User.self, forKey: .user)
         computer = try c.value(.computer, ComputerStatus())
         devices = try c.value(.devices, [Device]()).uniqued()
         cloudComputer = try c.decodeIfPresent(CloudComputer.self, forKey: .cloudComputer)
+        meetingAsr = try c.decodeIfPresent(Bool.self, forKey: .meetingAsr) ?? false
     }
 }
 
@@ -503,6 +505,12 @@ public struct ReplySegment: Codable, Hashable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey { case id, text, phase, createdAt = "created_at" }
 }
 
+public struct MeetingRecording: Codable, Hashable, Sendable {
+    public var id: String
+    public var mime: String
+    public var size: Int
+}
+
 public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var streamSeq: Int? = nil
     public var id: String
@@ -522,20 +530,21 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var ui: JSONValue?
     public var fromBot: FromBot?
     public var agentTasks: [AgentTaskRef]
+    public var recording: MeetingRecording?
     public var createdAt: String
 
     enum CodingKeys: String, CodingKey {
         case streamSeq = "stream_seq"
         case id, botId = "bot_id", runId = "run_id", taskId = "task_id", seq, role, content, images, attachments, status
         case executor, tools, progress, replySegments = "reply_segments", ui, fromBot = "from_bot"
-        case agentTasks = "agent_tasks", createdAt = "created_at"
+        case agentTasks = "agent_tasks", recording, createdAt = "created_at"
     }
 
     public init(id: String, botId: String, runId: String? = nil, seq: Int, role: String, content: String, status: String,
                 tools: [ToolEntry] = [], createdAt: String) {
         self.id = id; self.botId = botId; self.runId = runId; self.seq = seq; self.role = role; self.content = content
         self.status = status; self.tools = tools; self.createdAt = createdAt
-        images = []; attachments = []; progress = []; replySegments = []; agentTasks = []
+        images = []; attachments = []; progress = []; replySegments = []; agentTasks = []; recording = nil
     }
 
     public init(from decoder: Decoder) throws {
@@ -559,6 +568,7 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
         ui = rawUi == .null ? nil : rawUi
         fromBot = try c.decodeIfPresent(FromBot.self, forKey: .fromBot)
         agentTasks = try c.value(.agentTasks, [])
+        recording = try c.decodeIfPresent(MeetingRecording.self, forKey: .recording)
         createdAt = try c.decode(String.self, forKey: .createdAt)
     }
 }

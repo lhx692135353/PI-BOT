@@ -30,6 +30,7 @@ public final class AppStore {
     public private(set) var bots: [Bot]?
     public private(set) var computer = ComputerStatus()
     public private(set) var devices: [Device] = []
+    public private(set) var meetingAsr = false
     /// The always-available server-side computer shown next to the user's own; nil when disabled.
     public private(set) var cloudComputer: CloudComputer?
     /// Whether the live events socket is connected.
@@ -111,6 +112,7 @@ public final class AppStore {
         if let userId, let store = timelineStore { Task.detached(priority: .utility) { store.clear(userId: userId) } }
         computer = ComputerStatus()
         devices = []
+        meetingAsr = false
         cloudComputer = nil
         liveCall = nil
         voiceNotice = nil
@@ -128,7 +130,18 @@ public final class AppStore {
         computer = me.computer
         devices = me.devices
         cloudComputer = me.cloudComputer
+        meetingAsr = me.meetingAsr
         return me
+    }
+
+    public func startMeeting(botId: String, mode: String, target: String) async throws -> PiBotAPI.MeetingStart {
+        try await authed { try await self.api.startMeeting($0, token: $1, botId: botId, mode: mode, target: target) }
+    }
+
+    public func recordingURL(botId: String, messageId: String) async throws -> URL {
+        let ticket = try await authed { try await self.api.recordingTicket($0, token: $1, botId: botId, messageId: messageId) }
+        guard let session, let url = URL(string: session.url.recordingURL(ticket: ticket)) else { throw APIError(status: 0, message: "录音地址无效") }
+        return url
     }
 
     public func revokeDevice(_ id: String) async throws {
