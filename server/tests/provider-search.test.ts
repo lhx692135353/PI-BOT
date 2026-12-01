@@ -169,6 +169,14 @@ test("provider text without JSON falls back to cited links with a bounded summar
   assert.deepEqual(providerPage({ output: [] }).warnings, ["搜索没有返回可用结果"]);
 });
 
+test("conversation schedules file work and task prompts describe the same file tools", () => {
+  const chat = systemPrompt(bot, "", "cloud", { lane: "conversation", search: true });
+  assert.match(chat, /云端后台和用户电脑后台都能列出、读取、搜索、写入文件并执行命令/);
+  assert.match(chat, /start_task\(execution=cloud\)/);
+  assert.doesNotMatch(chat, /search_files|run_command/);
+  assert.match(systemPrompt(bot, "", "cloud", { lane: "task", remote: { backend: "kubevirt", root: "/home/pibot/workspaces" } }), /你可以列出、读取、搜索、写入、修改资料库文件并执行命令/);
+});
+
 test("search prompt is the same for every backend", () => {
   const task = systemPrompt(bot, "", "cloud", { search: true, lane: "task" });
   assert.match(task, /请优先使用 web_search/);

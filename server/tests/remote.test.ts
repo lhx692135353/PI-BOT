@@ -26,9 +26,10 @@ import {
 } from "../src/remote/kubevirt.js";
 import { ensureEnvironment } from "../src/remote/environments.js";
 import { connectLocal, LOCAL_CAPABILITIES } from "../src/remote/local.js";
+import { remoteActionArgs } from "../src/remote/routes.js";
 import { Hub } from "../src/hub.js";
 import { issueLlmToken, Vault } from "../src/security.js";
-import { createBot, insertRun, finishRun } from "../src/bots.js";
+import { createBot, insertRun, finishRun, systemPrompt } from "../src/bots.js";
 import { createTask } from "../src/agents.js";
 import {
   AutomationScheduler,
@@ -38,6 +39,7 @@ import {
 } from "../src/automations.js";
 import { claimExecution } from "../src/scheduling.js";
 import { createRunner } from "../src/runner.js";
+import { remoteTools } from "@pi-bot/agent";
 import { Worker } from "../src/worker.js";
 import {
   tempDir,
@@ -74,6 +76,14 @@ test("local backend runs files and commands on the server host inside the librar
     await q("write_file", { path: "notes/a.txt", content: "hello" });
     assert.equal((await q("read_file", { path: "notes/a.txt" })).content, "hello");
     assert.deepEqual((await q("list_files", { path: "notes" })).entries.map((e: Row) => e.name), ["a.txt"]);
+    await q("write_file", { path: "notes/today.md", content: "买豆浆\n" });
+    await q("write_file", { path: "notes/skip.txt", content: "豆浆" });
+    await q("write_file", { path: "node_modules/hidden.md", content: "豆浆" });
+    assert.deepEqual((await q("search_files", { pattern: "豆浆", glob: "**/*.md" })).matches, ["notes/today.md:1: 买豆浆"]);
+    assert.deepEqual((await q("search_files", { pattern: "豆浆", path: "notes", glob: "*.txt" })).matches, ["skip.txt:1: 豆浆"]);
+    assert.deepEqual((await q("search_files", { pattern: "没有这种饮料" })).matches, []);
+    await assert.rejects(q("search_files", { pattern: "secret", path: "../outside" }), /路径超出资料库/);
+    await assert.rejects(q("edit_file", { path: "notes/a.txt", old_text: "missing", new_text: "x" }), /找不到 old_text/);
     assert.equal((await q("preflight", { paths: ["notes/a.txt"] })).available, true);
     assert.equal((await q("preflight", { paths: ["missing.txt"] })).available, false);
     process.env.PI_BOT_LOCAL_TEST_SECRET = "must-not-leak";
@@ -83,6 +93,7 @@ test("local backend runs files and commands on the server host inside the librar
     assert.match(run.output, /secret=\n/);
     await assert.rejects(q("read_file", { path: "../outside.txt" }), /路径超出资料库/);
     await assert.rejects(q("browser", { op: "read" }), /没有浏览器和桌面/);
+    await assert.rejects(q("desktop_input", { type: "click", x: 1, y: 1 }), /没有浏览器和桌面/);
     await assert.rejects(c.forward(5901), /没有云端桌面/);
     const sftp: any = await c.sftp();
     const real = await new Promise<string>((resolve, reject) => sftp.realpath(join(base, "writer", "notes", "a.txt"), (e: Error | null, v: string) => e ? reject(e) : resolve(v)));
@@ -92,6 +103,26 @@ test("local backend runs files and commands on the server host inside the librar
     c.close();
     await rm(base, { recursive: true, force: true });
   }
+});
+test("cloud task tools include file search and keep GUI tools behind environment capabilities", () => {
+  const names = (capabilities?: string[]) => remoteTools("http://127.0.0.1", () => "t", "run", capabilities).map((tool) => tool.name);
+  const host = names(["shell", "files", "preflight-v1"]);
+  for (const name of ["list_files", "read_file", "search_files", "write_file", "edit_file", "run_command", "request_outside_access"]) assert.ok(host.includes(name), name);
+  assert.equal(host.includes("browser"), false);
+  assert.equal(host.includes("desktop_screenshot"), false);
+  const vm = names(["shell", "files", "browser", "desktop", "preflight-v1"]);
+  assert.equal(vm.includes("browser"), true);
+  assert.equal(vm.includes("desktop_screenshot"), true);
+  assert.equal(vm.includes("search_files"), true);
+  assert.equal(remoteActionArgs.search_files.safeParse({ pattern: "豆浆", glob: "**/*.md" }).success, true);
+  assert.equal(remoteActionArgs.search_files.safeParse({}).success, false);
+  const bot = { name: "助手", persona: "", slug: "helper" };
+  const chat = systemPrompt(bot, "", "cloud", { lane: "conversation" });
+  assert.match(chat, /云端后台和用户电脑后台都能列出、读取、搜索、写入文件并执行命令/);
+  assert.match(chat, /start_task/);
+  assert.doesNotMatch(chat, /search_files|run_command/);
+  assert.match(systemPrompt(bot, "", "cloud", { lane: "task", remote: { backend: "local", root: "/data" } }), /这个环境没有浏览器和桌面/);
+  assert.match(systemPrompt(bot, "", "device", { lane: "task" }), /你可以列出、读取、搜索、写入资料库文件并执行终端命令/);
 });
 test("vault domains isolate SSH secrets from model credentials", () => {
   const dir = tempDir();

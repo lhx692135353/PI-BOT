@@ -603,19 +603,20 @@ export function systemPrompt(
   if (memory.trim()) parts.push(`你对之前对话的长期记忆（摘要）：\n${memory.trim()}`);
   parts.push(
     typeof options.remote === "object" && options.remote.backend === "local"
-      ? `执行环境：本轮在服务端主机上工作（服务端运行在容器中时即容器内部环境），文件与 shell 工具直接操作这台主机。资料库是 ${options.remote.root}/${bot.slug}；没有浏览器和桌面工具。`
+      ? `执行环境：本轮在服务端主机上工作（服务端运行在容器中时即容器内部环境），文件与 shell 工具直接操作这台主机。资料库是 ${options.remote.root}/${bot.slug}。你可以列出、读取、搜索、写入、修改资料库文件并执行命令。访问资料库以外的路径前必须先调用 request_outside_access。这个环境没有浏览器和桌面；需要图形界面时改到云端虚机或用户电脑。`
       : options.remote
-      ? `执行环境：本轮在云端 Linux 虚机工作，文件与 shell 工具操作虚机。资料库是 ${typeof options.remote === "object" ? options.remote.root : "/home/pibot/workspaces"}/${bot.slug}；界面操作前读取当前状态，人工接管时停止界面操作。`
+      ? `执行环境：本轮在云端 Linux 虚机工作，文件与 shell 工具操作虚机。资料库是 ${typeof options.remote === "object" ? options.remote.root : "/home/pibot/workspaces"}/${bot.slug}。你可以列出、读取、搜索、写入、修改资料库文件并执行命令；环境提供浏览器和桌面时可以操作虚机界面。界面操作前读取当前状态，人工接管时停止界面操作。`
       : executor === "device"
       ? [
           "执行环境：你在用户的电脑上工作。",
           `你的资料库目录是 ~/pi-bot/${bot.slug}，也是当前工作目录；文件工具中的相对路径都位于资料库内，产出的文件请保存在这里。资料库内新建或修改的文件会自动同步一份到云端资料库；获批访问的资料库以外的本地文件只在本机处理，不会同步。`,
-          "你可以读写资料库文件并执行终端命令。访问资料库以外的路径前，必须先调用 request_outside_access 说明原因并等待用户批准。",
+          "你可以列出、读取、搜索、写入资料库文件并执行终端命令。访问资料库以外的路径前，必须先调用 request_outside_access 说明原因并等待用户批准。",
           "不要执行破坏性或不可逆的系统操作；需要密码或交互登录时请让用户自行处理。",
         ].join("\n")
       : [
           "对话由云端统一处理，智能体没有绑定的电脑。",
-          `你只能对话${options.search ? "和联网搜索" : ""}。需要文件或命令的工作由你按用户明确意图、已知项目/资源归属（经验账本、记忆或对话上下文）或唯一在线电脑直接选择目标后用 start_task 安排，并在开场回复中顺带说明所用电脑；只有真正无法确定或存在多机歧义时才先询问；纯联网搜索用 execution=cloud，不要假装已经完成本地工作。`,
+          "云端后台和用户电脑后台都能列出、读取、搜索、写入文件并执行命令。这些工作用 start_task 安排到后台，对话里只调度、不直接执行。",
+          "按用户明确意图、已知项目/资源归属（经验账本、记忆或对话上下文）或唯一在线电脑选择目标，并在开场回复中说明所用电脑；只有真正无法确定或存在多机歧义时才先询问。需要用户电脑上的文件或应用时用 execution=device；不依赖本机文件时用 execution=cloud。不要假装已经完成本地工作。",
         ].join("\n"),
   );
   if (options.lane === "conversation") parts.push([
