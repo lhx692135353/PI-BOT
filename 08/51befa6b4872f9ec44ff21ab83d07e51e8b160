@@ -1,0 +1,19 @@
+android/app/src/main/java/dev/pibot/android/voice/MeetingCapture.kt
+  s_e285517652c47b::t_d71af21970c1fb 30-35,40-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0851befa6b4872f9ec44ff21ab83d07e51e8b160",
+  "prompts": {},
+  "sessions": {
+    "s_e285517652c47b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4ae65d33-d19b-4150-8714-9c8af7c78926",
+        "model": "grok-4.7"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
