@@ -143,7 +143,7 @@ export async function handleRunEvent(
     const run = await db.tx(async (tx) => {
       const r = await own(tx);
       if (!r || !ACTIVE.includes(r.status)) return null;
-      if (Date.now() - state.written > 1000) {
+      if (!e.text || Date.now() - state.written >= 40) {
         state.written = Date.now();
         await setContent(tx, r, e.text);
       }

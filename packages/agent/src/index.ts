@@ -179,6 +179,11 @@ export class PiAgent implements AgentHandle {
     let idleTimer: NodeJS.Timeout | undefined, timedOut = false;
     const filePaths = new Map<string,string>();
     const runningTools = new Set<string>();
+    // Skill sessions can put private remarks in the same message as a tool.
+    // Hold prose briefly so a tool call in the same burst never reaches the bubble.
+    // Text that keeps arriving is the reply and is published as it grows.
+    let answerHeld = false, answerSent = false, answerTimer: NodeJS.Timeout | undefined;
+    const stopAnswerTimer = () => { clearTimeout(answerTimer); answerTimer = undefined; };
     const armIdleTimer = () => {
       clearTimeout(idleTimer);
       if (!runningTools.size) idleTimer = setTimeout(() => { timedOut = true; void this.session.abort(); }, this.modelIdleTimeoutMs);
@@ -195,6 +200,9 @@ export class PiAgent implements AgentHandle {
       armIdleTimer();
       if (event.type === "message_start" && event.message.role === "assistant") {
         content = "";
+        answerHeld = false;
+        answerSent = false;
+        stopAnswerTimer();
       }
       if (e.type === "tool_execution_start" && ["read_file","write_file","edit_file","list_files","search_files","file_bytes","file_fetch","document_read","document_write","document_edit","read","write","edit","ls","find","grep"].includes(e.toolName)) {
         const path = e.args?.path;
@@ -220,16 +228,28 @@ export class PiAgent implements AgentHandle {
         const update = event.assistantMessageEvent;
         const block = update.partial.content[update.contentIndex];
         if (block && !this.cancelled) preview.update(block);
+        // A tool call means this message's prose is still the process, not the reply.
+        if (this.privateSkills && !answerHeld && block?.type === "toolCall" && block.name) {
+          answerHeld = true;
+          const waiting = answerTimer !== undefined;
+          stopAnswerTimer();
+          if (answerSent && !waiting) { answerSent = false; onText(""); }
+        }
       }
       if (
         event.type === "message_update" &&
         event.assistantMessageEvent.type === "text_delta"
       ) {
         content += event.assistantMessageEvent.delta;
-        // Tool calls may arrive after the opening text. Buffer private-skill
-        // sessions until the message is classified, so management remarks
-        // cannot leak through transient WebSocket deltas.
-        if (!this.privateSkills) onText(this.redact(content));
+        if (this.cancelled || answerHeld) {
+          /* a tool already claimed this message */
+        } else if (!this.privateSkills) onText(this.redact(content));
+        else answerTimer ??= setTimeout(() => {
+          answerTimer = undefined;
+          if (answerHeld || this.cancelled) return;
+          answerSent = true;
+          onText(this.redact(content));
+        }, 16);
       }
       if (event.type === "message_end" && event.message.role === "assistant") {
         const msg = event.message;
@@ -241,7 +261,9 @@ export class PiAgent implements AgentHandle {
         // opening reply must survive just like a task-status query. Private
         // skill/memory/checkpoint remarks still stay out of the conversation.
         const privateRemark = reportSummary !== undefined || msg.content.some(c=>c.type === "toolCall" && toolDescriptor(c.name)?.fileOutput) || msg.content.some(c => c.type === "toolCall" && isInternalTool(c.name) && c.name !== "goal_manage") || msg.content.some(c => c.type === "toolCall" && c.name === "send_reply");
-        if (!privateRemark) {
+        stopAnswerTimer();
+        // Tool prose stays in progress. A message with only text is the reply.
+        if (!privateRemark && !answerHeld) {
           onText(this.redact(content));
         }
         failed = msg.stopReason === "error";
@@ -281,6 +303,7 @@ export class PiAgent implements AgentHandle {
       return this.redact(content);
     } finally {
       clearTimeout(idleTimer);
+      stopAnswerTimer();
       unsubscribe();
       await this.flushReplies(this.cancelled);
     }
