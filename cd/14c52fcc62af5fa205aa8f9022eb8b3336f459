@@ -1,0 +1,41 @@
+server/src/endpoint-experience.ts
+  s_8c62e1362cc424::t_6e1cba90677c39 31-37,40-58
+packages/agent/src/routing.ts
+  s_8c62e1362cc424::t_fb4e69ed08f8b9 3,10
+server/src/targets.ts
+  s_8c62e1362cc424::t_9812d63d8bd43a 210-220,222-229
+server/src/runs.ts
+  s_8c62e1362cc424::t_a5b4fefad72e87 57
+server/src/app.ts
+  s_8c62e1362cc424::t_402d59ddeb99b3 199-212
+  s_8c62e1362cc424::t_7e1618721da285 228
+server/tests/device-identity-decision.test.ts
+  s_8c62e1362cc424::t_22c81bb9df3adf 5
+  s_8c62e1362cc424::t_763a01a11f1279 25-36
+  s_8c62e1362cc424::t_18a736d7acf7d5 178-216
+server/src/worker.ts
+  s_8c62e1362cc424::t_d7598a3440f7ec 10
+  s_8c62e1362cc424::t_b46c9de844aa54 46-59,61,79,81-92
+server/src/bots.ts
+  s_8c62e1362cc424::t_565ed10fbb1817 701
+  s_8c62e1362cc424::t_bbcb33927c97eb 616,621-622,625
+  s_8c62e1362cc424::t_864ff36d32dba4 13
+  s_8c62e1362cc424::t_5f3fd4af5a8eb8 661
+  s_8c62e1362cc424::t_e38e239c587938 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd14c52fcc62af5fa205aa8f9022eb8b3336f459",
+  "prompts": {},
+  "sessions": {
+    "s_8c62e1362cc424": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8b2d5c55-5f21-4c91-8067-69a0ed77b9be",
+        "model": "litellm-gemini-4-neon"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
