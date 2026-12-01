@@ -27,12 +27,26 @@ object MeetingCapture {
         socket = ws
         val min = AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) { ws.close(1000, null); error("这台设备无法录音") }
-        val record = AudioRecord(MediaRecorder.AudioSource.MIC, 16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 3200))
+        val record = try {
+            AudioRecord(MediaRecorder.AudioSource.MIC, 16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 3200))
+        } catch (_: SecurityException) {
+            ws.close(1000, null)
+            error("需要麦克风权限才能开会")
+        }
         if (record.state != AudioRecord.STATE_INITIALIZED) { record.release(); ws.close(1000, null); error("无法打开麦克风") }
         recorder = record
         running.set(true)
         active = true
-        record.startRecording()
+        try {
+            record.startRecording()
+        } catch (_: SecurityException) {
+            record.release()
+            recorder = null
+            running.set(false)
+            active = false
+            ws.close(1000, null)
+            error("需要麦克风权限才能开会")
+        }
         thread(name = "pibot-meeting", isDaemon = true) {
             val buffer = ByteArray(3200)
             while (running.get()) {
