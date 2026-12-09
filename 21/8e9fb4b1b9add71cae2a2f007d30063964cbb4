@@ -1,0 +1,28 @@
+desktop/README.md
+  h_395c29b857facd 20,118
+desktop/apps/desktop/src/service-client.ts
+  h_395c29b857facd 6-11,30,34-36,38-39,48,64
+desktop/packages/service/src/ipc-listen.ts
+  h_395c29b857facd 1-183
+desktop/packages/service/src/paths.ts
+  h_395c29b857facd 2,10-23,28-30,34-58
+desktop/packages/service/src/server.ts
+  h_395c29b857facd 10-11,64-79,83-91,93-106
+desktop/scripts/dev.mjs
+  h_395c29b857facd 14,17
+desktop/tests/windows.test.ts
+  h_395c29b857facd 4-5,14-16,33,41-205,354-393
+docs/windows-client.md
+  h_395c29b857facd 32-33,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "218e9fb4b1b9add71cae2a2f007d30063964cbb4",
+  "prompts": {},
+  "humans": {
+    "h_395c29b857facd": {
+      "author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
