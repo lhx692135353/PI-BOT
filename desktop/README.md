@@ -17,7 +17,7 @@ Pi Bot 的电脑端是 Bot 们的 **harness**：登录后这台电脑注册到�
 
 Windows beta 的安装与验收说明见 [Windows 指南](../docs/windows-client.md)。
 
-Windows 本地服务只监听 `127.0.0.1`，默认按用户和数据目录计算 IPC 端口。若端口被占用或被系统保留，可用 `PI_BOT_IPC_PORT` 指定 1–65535 的可用端口；服务与桌面客户端、CLI 必须使用相同配置。Windows 打包测试和独立运行时检查使用系统分配的可用端口，仍验证 token 鉴权与父进程退出清理。
+Windows 本地服务只监听 `127.0.0.1`，默认优先按用户和数据目录计算 IPC 端口；若该端口落入 Windows 系统保留端口段（`EACCES`）或已被非本实例进程占用（`EADDRINUSE`），会自动回退到系统分配的可用回环端口，并在私有数据目录写入 `ipc-port` 供桌面客户端与 CLI 发现。也可用 `PI_BOT_IPC_PORT` 显式指定 1–65535 的固定端口（显式指定时不做端口回退，服务与桌面客户端、CLI 必须使用相同配置）。Windows 打包测试和独立运行时检查使用系统分配的可用端口，仍验证 token 鉴权与父进程退出清理。
 
 退出登录会先断开连接并清除本机登录信息，保留资料库文件；服务端宕机或断网也可以退出。随后最多等待 3 秒尝试远端解绑。若解绑失败，服务端可能仍保留该电脑的绑定记录，恢复联网后可在其他已登录客户端的设备列表中解绑。
 
@@ -115,7 +115,7 @@ npm run desktop:dev
 | 资料库 | `~/pi-bot/<slug>/`（`PI_BOT_LIBRARY_ROOT` 可改） |
 | 账号与设备信息 | Mac：`~/Library/Application Support/Pi Bot/account.json`；Linux：`$XDG_DATA_HOME/pi-bot/account.json`，默认 `~/.local/share/pi-bot/account.json`（`PI_BOT_DATA_DIR` 可改） |
 | 设备私钥 | Mac 打包应用使用钥匙串 `dev.pi-bot.device`；Linux 与开发模式使用数据目录的 `secrets.json`（0600） |
-| 服务 socket | `/tmp/pi-bot-<uid>-<hash>/service.sock` |
+| 服务 socket | Mac / Linux：`/tmp/pi-bot-<uid>-<hash>/service.sock`；Windows：`127.0.0.1` 回环端口（默认记录于数据目录 `ipc-port`） |
 
 消息、记忆和审批都在云端；本机只有资料库文件和设备身份。
 

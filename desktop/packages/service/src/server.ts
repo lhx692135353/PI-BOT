@@ -7,7 +7,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createLog } from './log.js';
 import { FileCredentials, Keychain, type Credentials } from './keychain.js';
 import { Application } from './application.js';
-import { dataDir, libraryRoot, socketDir, socketPath, tokenPath, listenAddress } from './paths.js';
+import { dataDir, libraryRoot, socketDir, socketPath, tokenPath, listenAddress, ipcPortPath } from './paths.js';
+import { formatListenError, listenWindowsService, removeRecordedIpcPort } from './ipc-listen.js';
 import { parseInput, schemas, type Method, type AppEvent } from '../../protocol/src/index.js';
 
 process.umask(0o077);
@@ -60,15 +61,49 @@ const server = createServer(socket => {
     }
   });
 });
-server.on('error', (error: NodeJS.ErrnoException) => { console.error(`本地服务无法监听（${error.code ?? 'UNKNOWN'}，${socketPath}），请检查端口是否可用或已有实例`); process.exit(1); });
-server.listen(listenAddress, () => {
-  if (!windows) chmodSync(socketPath, 0o600);
+let activeEndpoint = socketPath;
+let persistedWindowsPort: number | undefined;
+if (windows) {
+  const outcome = await listenWindowsService({
+    server,
+    preferredPort: listenAddress.port!,
+    configuredPort: process.env.PI_BOT_IPC_PORT,
+    portFile: ipcPortPath,
+    token,
+    protectFile: file => nativeWindows('protect-file', Buffer.from(file, 'utf8')),
+  });
+  if (outcome.status === 'already_running') { console.error('本地服务已运行'); process.exit(1); }
+  if (outcome.status === 'error') { console.error(formatListenError(outcome.error, outcome.endpoint)); process.exit(1); }
+  activeEndpoint = outcome.endpoint;
+  if (outcome.persistedPort) persistedWindowsPort = outcome.port;
+  server.on('error', (error: NodeJS.ErrnoException) => { console.error(formatListenError(error, activeEndpoint)); process.exit(1); });
   void application.start();
   log('service.started');
   console.log('Pi Bot service ready');
-});
+} else {
+  server.on('error', (error: NodeJS.ErrnoException) => { console.error(formatListenError(error, activeEndpoint)); process.exit(1); });
+  server.listen(listenAddress, () => {
+    chmodSync(socketPath, 0o600);
+    void application.start();
+    log('service.started');
+    console.log('Pi Bot service ready');
+  });
+}
 let closing = false;
-async function shutdown() { if (closing) return; closing = true; log('service.stopping'); const deadline = setTimeout(() => process.exit(1), 8000); deadline.unref(); await application.shutdown(); for (const p of peers) p.destroy(); server.close(() => { if (!windows && existsSync(socketPath)) unlinkSync(socketPath); process.exit(0); }); }
+async function shutdown() {
+  if (closing) return;
+  closing = true;
+  log('service.stopping');
+  const deadline = setTimeout(() => process.exit(1), 8000);
+  deadline.unref();
+  await application.shutdown();
+  for (const p of peers) p.destroy();
+  server.close(() => {
+    if (windows) { if (persistedWindowsPort !== undefined) removeRecordedIpcPort(ipcPortPath, persistedWindowsPort); }
+    else if (existsSync(socketPath)) unlinkSync(socketPath);
+    process.exit(0);
+  });
+}
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
 
 // Only an inherited parent pipe controls bundled-service lifetime; never expose shutdown to models.

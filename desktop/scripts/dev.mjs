@@ -11,10 +11,10 @@ const children = new Set(); let closing = false;
 function run(binary, args, options = {}) { const child = spawn(binary, args, { stdio: 'inherit', env, detached: process.platform !== 'win32', windowsHide: true, ...options }); children.add(child); child.on('exit', () => children.delete(child)); return child; }
 const build = run(node, ['scripts/build.mjs']);
 await new Promise((resolve, reject) => { build.on('exit', code => code === 0 ? resolve() : reject(new Error('构建失败'))); build.on('error', reject); });
-const { dataDir, socketPath: socket, connectLocal } = await import('../packages/service/dist/paths.mjs');
+const { dataDir, resolveSocketPath, connectLocal } = await import('../packages/service/dist/paths.mjs');
 const running = await new Promise(resolve => {
   let token; try { token=readFileSync(join(dataDir,'ipc-token'),'utf8'); } catch { resolve(false); return; }
-  const s=connectLocal(socket); let buffer='';
+  const s=connectLocal(resolveSocketPath()); let buffer='';
   const finish=value=>{clearTimeout(timer);s.destroy();resolve(value);};
   const timer=setTimeout(()=>finish(false),800);
   s.on('connect',()=>s.write(JSON.stringify({token})+'\n'));
