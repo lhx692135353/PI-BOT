@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, resolve, win32 } from 'node:path';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +11,9 @@ import { libraryFolder, nativeWindows, powerShellArgs, protectWindowsDirectory, 
 import { FileCredentials } from '../packages/service/src/keychain.js';
 import { libraryDir, runCommand, Sandbox, OutsideError } from '../packages/service/src/library.js';
 import { ServiceClient } from '../apps/desktop/src/service-client.js';
-import { createServer } from 'node:net';
-import { windowsIpcPort } from '../packages/service/src/paths.js';
+import { createServer, type Server } from 'node:net';
+import { readRecordedIpcPort, resolveSocketPath, resolveWindowsIpcPort, windowsIpcPort } from '../packages/service/src/paths.js';
+import { formatListenError, listenWindowsService, removeRecordedIpcPort, tryListenLoopbackPort } from '../packages/service/src/ipc-listen.js';
 
 const windows = process.platform === 'win32';
 const native = { skip: windows ? false : 'Requires Windows APIs and compiled MSVC helper' };
@@ -29,13 +30,178 @@ test('Windows directories use win32 semantics even on Linux', () => {
   assert.equal(defaultDataDir('win32', { LOCALAPPDATA: 'relative' }, 'C:\\Users\\a'), 'C:\\Users\\a\\AppData\\Local\\Pi Bot');
   assert.throws(() => defaultDataDir('win32', { PI_BOT_DATA_DIR: 'relative' }), /绝对路径/);
 });
-test('Windows IPC supports an explicit valid port while retaining stable per-user discovery', () => {
+test('Windows IPC supports an explicit valid port while retaining stable per-user discovery', t => {
   const port = windowsIpcPort('C:\\Users\\Test\\Pi Bot', 'test');
   assert.ok(port >= 20000 && port < 60000);
   assert.equal(windowsIpcPort('c:/users/test/pi bot', 'test'), port);
   assert.equal(windowsIpcPort('C:\\data', 'test', '12345'), 12345);
   for (const invalid of ['', '0', '-1', '65536', '1.5', 'NaN', '123abc', ' 123', '00123']) {
     assert.throws(() => windowsIpcPort('C:\\data', 'test', invalid), /PI_BOT_IPC_PORT/);
+  }
+  const dir = temp(t);
+  const portFile = join(dir, 'ipc-port');
+  assert.equal(resolveWindowsIpcPort('C:\\Users\\Test\\Pi Bot', 'test', undefined, portFile), port);
+  writeFileSync(portFile, '45123\n', { mode: 0o600 });
+  assert.equal(readRecordedIpcPort(portFile), 45123);
+  assert.equal(resolveWindowsIpcPort('C:\\Users\\Test\\Pi Bot', 'test', undefined, portFile), 45123);
+  assert.equal(resolveSocketPath('win32', 'C:\\Users\\Test\\Pi Bot', 'test', undefined, '/tmp', portFile), 'tcp:45123');
+  assert.equal(resolveWindowsIpcPort('C:\\Users\\Test\\Pi Bot', 'test', '12345', portFile), 12345);
+  for (const corrupt of ['', '0', '70000', 'not-a-port']) {
+    writeFileSync(portFile, corrupt, { mode: 0o600 });
+    assert.equal(readRecordedIpcPort(portFile), undefined);
+    assert.equal(resolveWindowsIpcPort('C:\\Users\\Test\\Pi Bot', 'test', undefined, portFile), port);
+  }
+  rmSync(portFile, { force: true });
+  const target = join(dir, 'target-port');
+  writeFileSync(target, '45124\n', { mode: 0o600 });
+  try {
+    symlinkSync(target, portFile);
+    assert.equal(readRecordedIpcPort(portFile), undefined);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+  }
+});
+test('Windows IPC falls back from reserved (EACCES) or occupied default ports, discovers dynamically, and prevents duplicates', async t => {
+  const dir = temp(t);
+  const token = 'a'.repeat(64);
+  const tokenPath = join(dir, 'ipc-token');
+  const portFile = join(dir, 'ipc-port');
+  writeFileSync(tokenPath, token, { mode: 0o600 });
+
+  const createMockIpcServer = () => {
+    const srv = createServer(socket => {
+      socket.setEncoding('utf8');
+      let buf = '';
+      let authed = false;
+      socket.on('error', () => {});
+      socket.on('data', chunk => {
+        buf += chunk;
+        let idx: number;
+        while ((idx = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, idx);
+          buf = buf.slice(idx + 1);
+          const packet = JSON.parse(line);
+          if (!authed) {
+            if (packet.token !== token) { socket.destroy(); return; }
+            authed = true;
+            socket.write(JSON.stringify({ ready: true }) + '\n');
+            continue;
+          }
+          socket.write(JSON.stringify({ id: packet.id, result: { ok: true } }) + '\n');
+        }
+      });
+    });
+    t.after(() => { srv.close(); });
+    return srv;
+  };
+
+  // 1. Default port hits EACCES (Windows Hyper-V / WinNAT excluded range) while ServiceClient is already retrying.
+  const unused = createServer();
+  await new Promise<void>((resolve, reject) => { unused.once('error', reject); unused.listen({ host: '127.0.0.1', port: 0, exclusive: true }, resolve); });
+  const reservedPort = (unused.address() as import('node:net').AddressInfo).port;
+  await new Promise<void>((resolve, reject) => unused.close(err => err ? reject(err) : resolve()));
+
+  const client = new ServiceClient(() => {}, {
+    socketPath: () => resolveSocketPath('win32', 'C:\\Users\\Test\\Pi Bot', 'test', undefined, '/tmp', portFile),
+    tokenPath,
+  });
+  client.start();
+  t.after(() => client.stop());
+
+  const protectedFiles: string[] = [];
+  const server1 = createMockIpcServer();
+  const eaccesTryListen = async (srv: Server, port: number) => {
+    if (port === reservedPort) {
+      return { ok: false as const, error: Object.assign(new Error('listen EACCES'), { code: 'EACCES' }) };
+    }
+    return tryListenLoopbackPort(srv, port);
+  };
+  const outcome1 = await listenWindowsService({
+    server: server1,
+    preferredPort: reservedPort,
+    portFile,
+    token,
+    protectFile: file => protectedFiles.push(file),
+    tryListen: eaccesTryListen,
+  });
+  assert.equal(outcome1.status, 'listening');
+  assert.notEqual(outcome1.port, reservedPort);
+  assert.equal(protectedFiles.length, 1);
+  assert.equal(readRecordedIpcPort(portFile), outcome1.port);
+
+  // ServiceClient started before ipc-port existed must re-resolve and connect on retry.
+  let reply: unknown;
+  for (let i = 0; i < 30; i++) {
+    try { reply = await client.call('status', {}); break; }
+    catch { await delay(100); }
+  }
+  assert.deepEqual(reply, { ok: true });
+  client.stop();
+
+  // Duplicate start while fallback instance is alive must detect it via recorded ipc-port and refuse.
+  const duplicateServer = createMockIpcServer();
+  const duplicateOutcome = await listenWindowsService({
+    server: duplicateServer,
+    preferredPort: reservedPort,
+    portFile,
+    token,
+    tryListen: eaccesTryListen,
+  });
+  assert.deepEqual(duplicateOutcome, { status: 'already_running', port: outcome1.port, endpoint: `tcp:${outcome1.port}` });
+  assert.equal(readRecordedIpcPort(portFile), outcome1.port);
+
+  // Even if ipc-port were removed, duplicate start on the same bound port detects the running authenticated service.
+  removeRecordedIpcPort(portFile, outcome1.port);
+  assert.equal(existsSync(portFile), false);
+  const duplicateOnDefault = await listenWindowsService({
+    server: duplicateServer,
+    preferredPort: outcome1.port,
+    portFile,
+    token,
+  });
+  assert.deepEqual(duplicateOnDefault, { status: 'already_running', port: outcome1.port, endpoint: `tcp:${outcome1.port}` });
+  await new Promise<void>(resolve => server1.close(() => resolve()));
+
+  // 2. Unrelated process occupying preferredPort (EADDRINUSE) + stale ipc-port falls back cleanly.
+  const blocker = createServer(socket => socket.destroy());
+  t.after(() => { blocker.close(); });
+  await new Promise<void>((resolve, reject) => { blocker.once('error', reject); blocker.listen({ host: '127.0.0.1', port: 0, exclusive: true }, resolve); });
+  const occupiedPort = (blocker.address() as import('node:net').AddressInfo).port;
+  writeFileSync(portFile, `${occupiedPort}\n`, { mode: 0o600 });
+
+  const server2 = createMockIpcServer();
+  const outcome2 = await listenWindowsService({
+    server: server2,
+    preferredPort: occupiedPort,
+    portFile,
+    token,
+  });
+  assert.equal(outcome2.status, 'listening');
+  assert.notEqual(outcome2.port, occupiedPort);
+  assert.equal(readRecordedIpcPort(portFile), outcome2.port);
+  removeRecordedIpcPort(portFile, outcome2.port);
+  assert.equal(existsSync(portFile), false);
+  await new Promise<void>(resolve => server2.close(() => resolve()));
+  await new Promise<void>(resolve => blocker.close(() => resolve()));
+
+  // 3. Explicit PI_BOT_IPC_PORT never falls back and formats actionable Windows EACCES guidance.
+  const explicitServer = createMockIpcServer();
+  const explicitOutcome = await listenWindowsService({
+    server: explicitServer,
+    preferredPort: 58086,
+    configuredPort: '58086',
+    portFile,
+    token,
+    tryListen: async () => ({ ok: false, error: Object.assign(new Error('listen EACCES'), { code: 'EACCES' }) }),
+  });
+  assert.equal(explicitOutcome.status, 'error');
+  assert.equal(existsSync(portFile), false);
+  if (explicitOutcome.status === 'error') {
+    const winMsg = formatListenError(explicitOutcome.error, explicitOutcome.endpoint, 'win32');
+    assert.match(winMsg, /本地服务无法监听（EACCES，tcp:58086）/);
+    assert.match(winMsg, /保留端口段/);
+    assert.match(winMsg, /PI_BOT_IPC_PORT/);
+    assert.match(formatListenError(explicitOutcome.error, explicitOutcome.endpoint, 'linux'), /请检查端口是否可用或已有实例/);
   }
 });
 test('Windows file policy rejects namespaces, alternate streams, drive-relative and reserved names', () => {
@@ -184,4 +350,44 @@ test('Windows service authenticates IPC, refuses wrong token, and shuts down on 
   assert.equal(accepted, false); client.stop();
   const closed = new Promise<number | null>(resolve => service.once('exit', resolve)); service.stdin.end();
   assert.equal(await closed, 0);
+});
+test('Windows service automatically selects a fallback port when default hashed port is unavailable and cleans up ipc-port', native, async t => {
+  const dir = temp(t); const dataDir = join(dir, 'private');
+  const defaultPort = windowsIpcPort(dataDir, userInfo().username);
+  const blocker = createServer(socket => socket.destroy());
+  let blockedByBlocker = false;
+  await new Promise<void>((resolve, reject) => {
+    blocker.once('error', (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EACCES' || err.code === 'EADDRINUSE') resolve();
+      else reject(err);
+    });
+    blocker.listen({ host: '127.0.0.1', port: defaultPort, exclusive: true }, () => { blockedByBlocker = true; resolve(); });
+  });
+  t.after(() => { if (blockedByBlocker) blocker.close(); });
+
+  const env: NodeJS.ProcessEnv = { ...process.env, PI_BOT_DATA_DIR: dataDir, PI_BOT_LIBRARY_ROOT: join(dir, 'libraries'), PI_BOT_PARENT_LEASE: '1' };
+  delete env.PI_BOT_IPC_PORT;
+  const service = spawn(process.execPath, [fileURLToPath(new URL('../packages/service/dist/server.mjs', import.meta.url))], { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  t.after(() => { if (service.exitCode === null) service.kill(); });
+  service.stdin.on('error', () => {}); let stderr = ''; service.stderr.on('data', b => { stderr += b; });
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`service fallback startup timed out: ${stderr}`)), 10000);
+    service.stdout.on('data', b => { if (b.toString().includes('service ready')) { clearTimeout(timer); resolve(); } });
+    service.once('error', reject); service.once('exit', code => { clearTimeout(timer); reject(new Error(`service exited ${code}: ${stderr}`)); });
+  });
+  const portFile = join(dataDir, 'ipc-port');
+  const actualPort = readRecordedIpcPort(portFile);
+  assert.ok(actualPort && actualPort !== defaultPort, `expected fallback port != ${defaultPort}, got ${actualPort}`);
+  const { execFileSync } = await import('node:child_process');
+  const endpoint = execFileSync(process.execPath, ['--input-type=module', '-e', `const {socketPath}=await import(${JSON.stringify(new URL('../packages/service/dist/paths.mjs', import.meta.url).href)}); process.stdout.write(socketPath);`], { env, windowsHide: true, encoding: 'utf8' });
+  assert.equal(endpoint, `tcp:${actualPort}`);
+  const client = new ServiceClient(() => {}, { socketPath: endpoint, tokenPath: join(dataDir, 'ipc-token') }); client.start();
+  t.after(() => client.stop());
+  let status: unknown;
+  for (let i = 0; i < 30; i++) { try { status = await client.call('status', {}); break; } catch { await delay(100); } }
+  assert.ok(status);
+  client.stop();
+  const closed = new Promise<number | null>(resolve => service.once('exit', resolve)); service.stdin.end();
+  assert.equal(await closed, 0);
+  assert.equal(existsSync(portFile), false);
 });
