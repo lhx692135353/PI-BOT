@@ -1,0 +1,36 @@
+server/tests/async-tasks.test.ts
+  s_7fb063207b6410::t_1b9ae30872f0ff 28
+  s_7fb063207b6410::t_19f39c93220108 63-64,67-69
+  s_7fb063207b6410::t_ec3c4a02a9bd76 25
+desktop/tests/phone.test.ts
+  s_7fb063207b6410::t_bdbd3ee8af88c0 52-55
+  s_7fb063207b6410::t_72e36de32402bf 5
+  s_7fb063207b6410::t_b88ed91a8e2803 63-65,69
+packages/markdown/tests/browser.test.ts
+  s_7fb063207b6410::t_5a5801d6b82f54 36,40
+packages/markdown/src/react.tsx
+  s_7fb063207b6410::t_00c8e06f51145e 21
+  s_7fb063207b6410::t_ce3c101d484835 18-19
+desktop/tests/windows-smoke-cleanup.test.ts
+  s_7fb063207b6410::t_1f0fbb177435d9 9
+  s_7fb063207b6410::t_888ee0934427ac 15,19-20
+  s_7fb063207b6410::t_8f87fe557cf4b0 41-43
+  s_7fb063207b6410::t_7d6fa38b6b2ad9 61,65-66
+  s_7fb063207b6410::t_f5faae4f0b5871 55-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f34eb66652f39e7231599b1b2407307183439a41",
+  "prompts": {},
+  "sessions": {
+    "s_7fb063207b6410": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "bc2cc341-8d8e-49c1-8bf1-2e6c31ae23a9",
+        "model": "litellm-gpt-6.2-sol"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
