@@ -1,0 +1,417 @@
+desktop/scripts/smoke-windows-runtime.mjs
+  s_95bc840316cc26::t_08caa77547c7db 6
+server/ARCHITECTURE.md
+  s_7fb063207b6410::t_76c1c485ca0f68 5,7,9,11,13,15-20,22,24,26,28,30
+  s_7fb063207b6410::t_3c8e780f6a1f7f 3
+android/README.md
+  s_7fb063207b6410::t_91f8399c298c61 58
+desktop/scripts/smoke-browser-runtime.mjs
+  s_95bc840316cc26::t_443484e5c2812f 2,7-15,19-23,25-31
+  s_95bc840316cc26::t_006162bf6633af 16-18
+  s_95bc840316cc26::t_d71d19d5018e08 24
+desktop/tests/device-capabilities.test.ts
+  s_95bc840316cc26::t_56fb17f6b08f96 1-15
+server/tests/skills.test.ts
+  s_7fb063207b6410::t_095d0cac6aa3a6 108
+desktop/packages/protocol/src/index.ts
+  s_ccffb01e5b5f46::t_f51442bcfe6ca1 97
+  s_95bc840316cc26::t_780717237f1b42 53-54
+  s_640a0c7f80972c::t_3d418d77451004 1,72,92,95,124
+desktop/apps/desktop/ui/style.css
+  s_95bc840316cc26::t_12d56cad13d8a1 304
+desktop/ARCHITECTURE.md
+  s_7fb063207b6410::t_74102177ce6d79 3,5
+android/app/src/main/java/dev/pibot/android/ui/SettingsScreen.kt
+  s_ccffb01e5b5f46::t_8aa6c070689244 223-263
+  s_ccffb01e5b5f46::t_20df44e0eaabca 9-10
+  s_ccffb01e5b5f46::t_9c609e867a3de8 192
+desktop/scripts/assert-package-boundary.cjs
+  s_95bc840316cc26::t_efffbe14422fe3 36
+  s_95bc840316cc26::t_1de571bc21b7d5 32
+  s_95bc840316cc26::t_5e990616fca36b 1
+  s_95bc840316cc26::t_0a3dc39e9f74e5 3,5
+  s_95bc840316cc26::t_310cf123cc08e9 2,4,6-31,33-35,37-42
+desktop/scripts/prepare-runtime.mjs
+  s_95bc840316cc26::t_e6d818a12a62e3 2-3
+  s_95bc840316cc26::t_1603598bb2a9ee 7
+  s_95bc840316cc26::t_5fe44fb652867f 50-55,57-58
+  s_95bc840316cc26::t_111780e15a9291 4-6
+  s_95bc840316cc26::t_7649c8e41c4d49 47-49
+  s_640a0c7f80972c::t_97a1d0abe9c5fc 9-10,12,14-46
+server/src/security.ts
+  s_7fb063207b6410::t_782d31b70ca384 90
+  s_7fb063207b6410::t_e994694ea94e4d 85
+  s_7fb063207b6410::t_f0044d5a27ba60 126
+ios/PiBotKit/Tests/PiBotKitTests/StoreTests.swift
+  s_a844494c00fbca::t_d96e8a2d516803 107-126
+  s_a844494c00fbca::t_f1427f51846666 211,213,215-222,226-228
+  s_a844494c00fbca::t_16855db581e571 223-225
+server/src/nodes/gateway.ts
+  s_7fb063207b6410::t_8c6b7542f92170 256,376-390,396,404-405,502,572,651,705,739,747,779,828,858,978,1028,1041,1098,1120
+  s_7fb063207b6410::t_efac6bbdaed7b0 253-255
+  s_7fb063207b6410::t_8d1e48966b5e2c 257-259,373-375
+  s_7fb063207b6410::t_88b4aae6a2d758 391-395
+  s_7fb063207b6410::t_76d92ca71488ff 397-399,401-403
+  s_7fb063207b6410::t_30e04a3fd69af9 406-408,499-501
+  s_7fb063207b6410::t_b7e290c32ea6d5 503-505,569-571
+  s_7fb063207b6410::t_468ce93ab39c41 573-575,648-650
+  s_7fb063207b6410::t_8d18450a91c2f3 652-654,702-704
+  s_7fb063207b6410::t_8d8265310e02e8 706-708,736-738
+  s_7fb063207b6410::t_b7d7e9088cc39f 740-742,744-746
+  s_7fb063207b6410::t_371025c6c367e2 748-750,776-778
+  s_7fb063207b6410::t_5473eb47b7fb8e 780-782,825-827
+  s_7fb063207b6410::t_51f612850ca55e 829-831,855-857
+  s_7fb063207b6410::t_62f1845e8aae1c 859-861,975-977
+  s_7fb063207b6410::t_191cd49a14ceb9 979-981,1025-1027
+  s_7fb063207b6410::t_f45a17f0e6e211 1029-1031,1038-1040
+  s_7fb063207b6410::t_1374ba649e80e0 1042-1044,1095-1097
+  s_7fb063207b6410::t_57212804a2ca23 1099-1101,1117-1119
+  s_7fb063207b6410::t_558fa523f96cd3 1121-1123
+  s_640a0c7f80972c::t_3e9b6f8fed0519 1-252,260-372,400,409-498,506-568,576-647,655-701,709-735,743,751-775,783-824,832-854,862-974,982-1024,1032-1037,1045-1094,1102-1116,1124-1235
+desktop/tests/package-boundary.test.ts
+  s_95bc840316cc26::t_de9186ef17f553 1-40
+desktop/tests/bot-editor.test.ts
+  s_95bc840316cc26::t_193b3292683410 10
+server/tests/cli-agents.test.ts
+  s_7fb063207b6410::t_6262798c0c0c7b 100-101
+  s_7fb063207b6410::t_21b740e99cfa41 97-99
+  s_7fb063207b6410::t_d8342433bbfdde 102-103
+  s_640a0c7f80972c::t_9777e7f22f625a 4,9-12,14-17,20,22,24-82,84-96,110,113-114,116-140,142-145,148-167,169-170
+desktop/apps/desktop/forge.config.cjs
+  s_95bc840316cc26::t_9ee67e7a5f00f3 17-24
+desktop/README.md
+  s_7fb063207b6410::t_fae16e6770501e 28
+  s_7fb063207b6410::t_6bc3785324b6bf 11-12
+server/tests/unified-cloud-harness-migration.test.ts
+  s_640a0c7f80972c::t_e27e23f2834910 8
+  s_640a0c7f80972c::t_aeed577ba21862 1-7,9-62,66-83,85-88,90-99
+  s_640a0c7f80972c::t_1460403d1c890b 84
+  s_640a0c7f80972c::t_cc0b7b18316bc9 89
+  s_7fb063207b6410::t_87355d558e476c 63-65
+desktop/tests/bot-editor.harness.tsx
+  s_95bc840316cc26::t_ef72c9140dbcaa 38
+  s_95bc840316cc26::t_8263752635de0a 35-37
+  s_640a0c7f80972c::t_2d7de8abd346d5 14-18,21,24-34
+desktop/apps/desktop/ui/main.tsx
+  s_95bc840316cc26::t_34707e34dc546c 141
+  s_95bc840316cc26::t_24e1689649a72a 11
+  s_ccffb01e5b5f46::t_f51442bcfe6ca1 538
+  s_95bc840316cc26::t_713645ec5fec07 136
+  s_95bc840316cc26::t_8e0f36514d6fb4 135
+  s_95bc840316cc26::t_39fb22670274f3 137-140
+  s_95bc840316cc26::t_63e5887e68863d 142-144
+  s_640a0c7f80972c::t_1ecdd4b449ee2a 105-108,145-149,475
+desktop/apps/desktop/ui/device-capabilities.ts
+  s_95bc840316cc26::t_f2c00e3a96723b 1-22
+android/app/src/main/java/dev/pibot/android/data/PiBotApi.kt
+  s_ccffb01e5b5f46::t_cd2c571c0991fc 38
+  s_ccffb01e5b5f46::t_969c111805d0d4 39
+android/ARCHITECTURE.md
+  s_7fb063207b6410::t_0916ded50ba560 3,5
+desktop/tests/bot-editor-runner.mjs
+  s_95bc840316cc26::t_acf8c8f751af4a 41
+  s_95bc840316cc26::t_47fd8db6786380 45
+  s_95bc840316cc26::t_1ac1787bb56951 34
+  s_95bc840316cc26::t_dec92fcbd29eeb 54
+  s_640a0c7f80972c::t_c2aeabc4808b87 26,28-29,38-40,42-44,46-53,56
+server/src/sockets.ts
+  s_7fb063207b6410::t_d1a0a7f2bf4aab 187,193,264,291-297,300,388
+  s_7fb063207b6410::t_4fda1f8d703765 254-255
+  s_7fb063207b6410::t_e02290674d0c83 279
+  s_7fb063207b6410::t_d058870354b285 184-186
+  s_7fb063207b6410::t_85d679c5da4ab0 188-192
+  s_7fb063207b6410::t_759686541c74b3 194-196
+  s_7fb063207b6410::t_f58a19ec15fecf 252-253
+  s_7fb063207b6410::t_1b200d1e7f121f 256-258,261-263
+  s_7fb063207b6410::t_a7003ec0d3724f 265-267,276-278
+  s_7fb063207b6410::t_17ab038c1b34c5 288-290
+  s_7fb063207b6410::t_fc9c7281501df1 298-299
+  s_7fb063207b6410::t_5d26f5dadcfd65 301-303
+  s_7fb063207b6410::t_5b354bd083263b 385-387
+  s_7fb063207b6410::t_5459294f8c37ec 389-390
+  s_640a0c7f80972c::t_997122dd79a6d5 1,4,6,9-12,20-33,35-37,52-56,59,62-94,96,101-112,136-143,148-163,165,171,176-177,179-183,197-213,215,225-232,240-245,247-250,259-260,268-275,281-287,304-323,327,330-338,346-350,358-362,375-384
+server/tests/llm.test.ts
+  s_7fb063207b6410::t_b74326350ce3fa 84
+server/migrations/0040-unified-cloud-harness.sql
+  s_7fb063207b6410::t_9c5725607c60ac 131
+  s_7fb063207b6410::t_82cb9ca3016275 128-130
+  s_640a0c7f80972c::t_6a8e01008fa145 1-127
+desktop/tests/multi-device.test.ts
+  s_95bc840316cc26::t_8c508e92b439d1 98
+  s_640a0c7f80972c::t_a3b34a48697d88 17,21,24,32-36,49,57,65,90,102-103,105-106,118-119
+docs/saved-authorizations.md
+  s_7fb063207b6410::t_39b864c01da334 13
+README.md
+  s_7fb063207b6410::t_84f646709cba58 29-31
+  s_640a0c7f80972c::t_f09e266fc93fc1 3,10,37,40
+server/tests/task-routing.test.ts
+  s_7fb063207b6410::t_6bfe563e2fb3e6 39
+  s_7fb063207b6410::t_dc453fb83d3f5a 36-38
+  s_7fb063207b6410::t_a8bd2ce59afd9e 40
+  s_640a0c7f80972c::t_12ab97b86b9b8f 6,8-12,14,35,42,44-45,51,70-71,78,94-101
+desktop/tests/node-daemon.test.ts
+  s_95bc840316cc26::t_8d659ab96780f3 23-24,28,42,64,108,110,112-144,147,154,162,198,211
+  s_640a0c7f80972c::t_ddc8b3c547835e 3,5-9,11-22,25-27,29-41,43-59,61-63,65-107,109,111,145-146,148-153,155-161,163-167,169-171,173-178,180-197,199-210
+server/tests/device-connection.test.ts
+  s_7fb063207b6410::t_9905b36266226e 277,279,285,297,302-305
+  s_7fb063207b6410::t_7b79478cee30e4 174,224,243,286-289,296
+  s_7fb063207b6410::t_9591da8a608b18 171-173
+  s_7fb063207b6410::t_53ecf57841132e 221-223
+  s_7fb063207b6410::t_2679515793a0d5 240-242
+  s_7fb063207b6410::t_ed2f2b30efe5aa 274-276
+  s_7fb063207b6410::t_84d03fa993350d 278
+  s_7fb063207b6410::t_5db6538d5b6832 280-284
+  s_7fb063207b6410::t_c5844b7f862cbb 290-295
+  s_7fb063207b6410::t_786ddeb89f836c 298-301
+  s_640a0c7f80972c::t_060426789ecff1 7,111-113,117,128,163,167-170,217,219-220,236,238-239,257,260,264-265,271-273
+server/tests/session-shell-reconnect.test.ts
+  s_640a0c7f80972c::t_7194a18afca7a5 108,113
+  s_640a0c7f80972c::t_3a8737cf5fcd1e 1-17,19-36,40-42,48-107,109-112,114-138
+  s_640a0c7f80972c::t_1e2f00349799b5 37,39,43-47
+  s_640a0c7f80972c::t_c8824e210a271f 18
+  s_640a0c7f80972c::t_3a68d7b3fea75e 38
+ios/PiBotKit/Sources/PiBotKit/Models.swift
+  s_a844494c00fbca::t_b410792ed0031b 57-60
+  s_a844494c00fbca::t_28b97068729832 44-47
+  s_a844494c00fbca::t_e71b6eb10f1899 66-77
+  s_a844494c00fbca::t_314ce2543dc873 48-49
+  s_640a0c7f80972c::t_76fb47604ba827 37,42
+server/tests/node-gateway.test.ts
+  s_640a0c7f80972c::t_fc1479dffdb42c 180-182,184,190-202
+  s_640a0c7f80972c::t_1ec3becbcbead4 207
+  s_640a0c7f80972c::t_4b63d993de1a32 127-134
+  s_640a0c7f80972c::t_d876e9ffe7e492 23,40,122,159,185,234-235,237,241,245-270
+  s_640a0c7f80972c::t_35e7d30a1fb570 59,121,141,147-154
+  s_640a0c7f80972c::t_f4cb38bc3d1ff7 63
+  s_640a0c7f80972c::t_47d357690c66d5 30-35
+  s_640a0c7f80972c::t_9b387b52510519 20-22
+  s_640a0c7f80972c::t_4d1ba505d06bb0 24-25
+  s_640a0c7f80972c::t_0727b7c2ba9fb5 27-29
+  s_640a0c7f80972c::t_df6c503dc8f60a 36-39
+  s_640a0c7f80972c::t_d9a60a57fefda0 56-58
+  s_640a0c7f80972c::t_b1effc6c39e892 60-62
+  s_640a0c7f80972c::t_234c2246ff4b46 64-66,118-120
+  s_640a0c7f80972c::t_53ca58ad6b446c 123-126
+  s_640a0c7f80972c::t_65ec76a1376d6b 135-140
+  s_640a0c7f80972c::t_b857d2dd09d1ce 144-146
+  s_640a0c7f80972c::t_6c07db20b07887 156-158
+  s_640a0c7f80972c::t_31db9754fb0011 179
+  s_640a0c7f80972c::t_8659833f223b45 183
+  s_640a0c7f80972c::t_820ea36f0b30ff 186-188
+  s_640a0c7f80972c::t_7412e1d5444db7 203-206
+  s_640a0c7f80972c::t_c865838d8b3385 208-210,231-233
+  s_640a0c7f80972c::t_d6746b19cbaee8 236
+  s_640a0c7f80972c::t_5ad2d0a5920a4d 238-240
+  s_640a0c7f80972c::t_999e7aa817a882 242-243
+  s_640a0c7f80972c::t_6baa3a26c0df29 271-273
+  s_640a0c7f80972c::t_246a09a1cede4a 3-10,12-19,42-43,45-51,53-55,67-117,143,161-167,169-172,174-177,211-230,274-286
+walkthrough.md
+  s_7fb063207b6410::t_9b738434646af7 1-11,13-23
+  s_7fb063207b6410::t_dddb52cf778c9e 12
+ios/PiBot/Settings/SettingsView.swift
+  s_a844494c00fbca::t_9c334faf55c8c4 182-200
+  s_a844494c00fbca::t_ca4c17ec037e60 115,119-132,138
+  s_a844494c00fbca::t_726faa025bf879 8,10-11
+  s_640a0c7f80972c::t_7dedc56419f43d 262,282,285,305-313
+ios/PiBotKit/Tests/PiBotKitTests/DomainTests.swift
+  s_a844494c00fbca::t_3da149717ec87e 10-23
+desktop/runtime-package-lock.json
+  s_95bc840316cc26::t_36a0aa31c82c5b 40-43,46-50,52,55-59,61,64-67,70-71,74-78,80-83,85-86,92-96,98-100,103-107,109-111,114-118,120,123-127,129,131-132,135,138-144,147,150-153,156,158-159,162,165-169,171-172,174
+server/tests/device-identity-decision.test.ts
+  s_7fb063207b6410::t_92b32b09a6e867 121-131
+android/app/src/test/java/dev/pibot/android/RepositoryTest.kt
+  s_ccffb01e5b5f46::t_d3e71495444941 16
+  s_ccffb01e5b5f46::t_5ac52c99055520 417,420-447
+  s_ccffb01e5b5f46::t_652d35bc87cd6d 419
+  s_ccffb01e5b5f46::t_ab7ecba42fd545 448-457,459,463
+server/tests/automations.test.ts
+  s_7fb063207b6410::t_7169c5ed65121e 57,132,139-145,175-176,226-227,230,233-234,236,245-246,287,289-290,292-293
+  s_7fb063207b6410::t_2550a5d8b6e317 336
+  s_640a0c7f80972c::t_beb72cedf98969 9,23,309-311
+admin/src/main.tsx
+  s_640a0c7f80972c::t_069861703e04b0 5,11
+android/app/src/main/java/dev/pibot/android/data/RuntimeContracts.kt
+  s_640a0c7f80972c::t_baa363f7316428 19-22
+android/app/src/main/java/dev/pibot/android/domain/Timeline.kt
+  s_640a0c7f80972c::t_d4af8ac46b368b 105,107-114
+android/app/src/main/java/dev/pibot/android/ui/BotEditorScreen.kt
+  s_640a0c7f80972c::t_9ddcb41360962e 152
+android/app/src/main/java/dev/pibot/android/ui/SavedAuthorizations.kt
+  s_640a0c7f80972c::t_b94a8fc53ce1f2 34
+android/app/src/main/java/dev/pibot/android/ui/TimelineScreen.kt
+  s_640a0c7f80972c::t_a780994feb856a 635-644
+desktop/apps/desktop/src/main.ts
+  s_640a0c7f80972c::t_3b3626b2ce9ff1 6,66-120,151,280-283
+desktop/apps/desktop/ui/drafts.ts
+  s_640a0c7f80972c::t_aa7508487f314e 2
+desktop/apps/desktop/ui/editor.tsx
+  s_640a0c7f80972c::t_55c581781c9d75 2,4-6,8-18,26,31-36,43,45,55-62,66-84,86-100,104-111,120-130,134-138,141-146
+desktop/apps/desktop/ui/images.tsx
+  s_640a0c7f80972c::t_c6e0fc63762304 2
+desktop/apps/desktop/ui/saved-authorizations.tsx
+  s_640a0c7f80972c::t_807f526e6f8555 6
+desktop/apps/desktop/ui/timeline.tsx
+  s_640a0c7f80972c::t_ca215418dd5183 16,174,186,189,193
+desktop/native/ComputerUse.swift
+  s_640a0c7f80972c::t_07caf0abb68559 1-305
+desktop/packages/service/src/application.ts
+  s_640a0c7f80972c::t_1852787f813c77 1-2,4,6-27,30-31,39,46,51-53,60,65-79,93,95-103,105,111,117-182,184-185,189-222,224,228-230,232-234,236-240,245-251,254-264,270-284,289,293-297,304-310,312-320,322-327,335,337,339-340,343,347-350,356-363,367,370-441,446-490,492-495,498-503,505-512,514-538,540-550
+desktop/packages/service/src/cloud.ts
+  s_640a0c7f80972c::t_615d1e69fa0f04 70,124-130
+desktop/packages/service/src/library-sync.ts
+  s_640a0c7f80972c::t_73f746993e387b 24-27,29-30,35-42,45-46,52,55-58,62-65,69-76,84-86
+desktop/packages/service/src/library.ts
+  s_640a0c7f80972c::t_31482cea404dd3 11-23,197-198,292
+desktop/packages/service/src/node-actions/browser.ts
+  s_640a0c7f80972c::t_d5166e0131eb23 1-194
+desktop/packages/service/src/node-actions/coding-cli.ts
+  s_640a0c7f80972c::t_f5b548a964a07c 1-5,7,9-23,25-26,28,31-36,39-46,48-82,84,87-152,155-172,175-180,182-185,187-213,215-248,250-254,256-265
+desktop/packages/service/src/node-actions/desktop-control.ts
+  s_640a0c7f80972c::t_932b963f95ce97 1-13,16-26,28-35,37-48,50-142,144-145,147-153,155-156,159,162-165,167-188,190-245,248-339
+desktop/packages/service/src/node-actions/session-shell.ts
+  s_640a0c7f80972c::t_8b4cd0085a2609 1,3-4,6-9,11-14,17-33,35-43,46-53,55-63,66-69,72-92,94,97-101,104-117,120-138,142-161,164-208,211-213,215-222,224-245,247-248,250-264,266-274,276-283,285-299,301-303,305-311,314-315,318-319,321-327,330-335,338-360
+desktop/packages/service/src/node-daemon.ts
+  s_640a0c7f80972c::t_b46983e935878e 1,3-26,28-30,33-39,41-52,54-76,78-141,143-173,175-221,223-263,265-305,307-340,343-361,363-440,442-449,451-456,458-469,471-478,480-538,540-552,554-560,562-563,566-573,575-584,586-604,606-612,614-619
+desktop/scripts/build-service.mjs
+  s_640a0c7f80972c::t_52a83ab22533ff 6-22,24-38,40-41
+desktop/scripts/build.mjs
+  s_640a0c7f80972c::t_46864a448dc748 17-20
+desktop/scripts/pack-mac.mjs
+  s_640a0c7f80972c::t_c252f6de0adf74 52-56
+desktop/tests/harness-e2e.test.ts
+  s_640a0c7f80972c::t_ea8a886bbe2286 7,25-26,45-46,80,86,125,154-157,174,178,212,228,263,267,284,309,331,362,388
+desktop/tests/library-sync.test.ts
+  s_640a0c7f80972c::t_7ced27ecd4bc71 17-24,30,37,42-49,51
+desktop/tests/phone-rpc-isolation.test.ts
+  s_640a0c7f80972c::t_f627e29c82642b 5,12
+desktop/tests/phone.test.ts
+  s_640a0c7f80972c::t_30cb210b306ace 48-57,59-71
+ios/PiBot/Conversation/MessageRow.swift
+  s_640a0c7f80972c::t_cee45a5bbffdc4 191-192
+ios/PiBot/Editor/BotEditorView.swift
+  s_640a0c7f80972c::t_5f3b6c25d59ee0 171
+ios/PiBotKit/Sources/PiBotKit/Timeline.swift
+  s_640a0c7f80972c::t_4be11bdfee7b87 165,167-174
+packages/agent/src/images.ts
+  s_640a0c7f80972c::t_88d88ba94e2c6a 1
+packages/agent/src/index.ts
+  s_640a0c7f80972c::t_4df98774a5056c 218,220,502
+packages/agent/src/nodes.ts
+  s_640a0c7f80972c::t_83b4ebb2c3ee4a 1-300
+packages/agent/src/task-workflow.ts
+  s_640a0c7f80972c::t_b1113483f2acb5 17
+packages/runtime-contracts/schema/runtime.json
+  s_640a0c7f80972c::t_cfbaff0e22be40 2,15-18
+packages/runtime-contracts/src/generated.ts
+  s_640a0c7f80972c::t_f6f08da8e48eaf 2
+packages/runtime-contracts/src/images.ts
+  s_640a0c7f80972c::t_678cf8c3dfc6ae 1-34
+packages/runtime-contracts/src/index.ts
+  s_640a0c7f80972c::t_58e385c9600847 3,5-6,130-131,133-139
+server/openapi.json
+  s_640a0c7f80972c::t_ea48b745c372f3 1195-1246,1913,1920,1926-1929,2705,2876,5247
+server/src/agents.ts
+  s_640a0c7f80972c::t_094f34b2acbc2f 11,141-142,144-146,150,218,232,241,449,458,533,541-544,549,558-565
+server/src/app.ts
+  s_640a0c7f80972c::t_13a79623d50aaa 24,141,171,209,278,321
+server/src/authorizations.ts
+  s_640a0c7f80972c::t_3066b7ebb0d03a 6,8-13,15-17,22-23,25-41,43-55,57-64,66,68-74,76,79-88,91,93-100,102,105,107-127,130,132-153,159-170,172-216
+server/src/automations.ts
+  s_640a0c7f80972c::t_814e1b5789a145 326,339-343,346-349,377,390,395-399
+server/src/bots.ts
+  s_640a0c7f80972c::t_3db8447fb0d412 45,278-281,360,381,386-388,391-396,407-409,468-470,495-496,557,559-562,565-567,702-728,732-735,746,749-752,764
+server/src/devices.ts
+  s_640a0c7f80972c::t_6fcfb454aed7b4 7,11,15-18
+server/src/documents.ts
+  s_640a0c7f80972c::t_d68cdf55228bfc 258-267,291-293,295,297-298,301-302,305-308,339-340,344-345,347-349,665-667,679-685
+server/src/endpoint-experience.ts
+  s_640a0c7f80972c::t_d817ebc14c156c 4,7,9-14,20
+server/src/hub.ts
+  s_640a0c7f80972c::t_9b2ae8cfe8423c 1,5-15,20-22,26,30,34,37,43-45,48-49,51,57-58,60-62,65,72,74-84,87,91-92,95,97-109,111,115-150,155,157,159,161-163,165,167-173,175,177-182,184-188,190,193,204-327,332,334-345,347-353,355,357-408,418-422
+server/src/llm.ts
+  s_640a0c7f80972c::t_0e735f7130a0d6 158
+server/src/migrate.ts
+  s_640a0c7f80972c::t_2f32be1fb92ba4 11
+server/src/nodes/routes.ts
+  s_640a0c7f80972c::t_5b41331715fba8 2-11,13-14,16-111
+server/src/routes.ts
+  s_640a0c7f80972c::t_727eaac2ad8388 12-13,51,56,74,238,241,283,359-360,486,504-505,510,514,537-538,640,709,712,923,925
+server/src/runner.ts
+  s_640a0c7f80972c::t_7dc8c33303e09e 1,4,7,14-15,20,25-33,48,51-53,59-68,75-77,83-89,92,100,102,115,136,142-147,159-166,171-173,176-178,180-198,200-215,223-224,226-233,241-251,253,255,257,262,274-281,287
+server/src/runs.ts
+  s_640a0c7f80972c::t_9d7bff13b798b1 1-3,6-16,27-30,38-47,49-84,87-88,91,94,97-100,105
+server/src/scheduling.ts
+  s_640a0c7f80972c::t_cc353edc60ad3d 3-5,10-15,17-21,26-30,34-41,43,46-64,66,68-72,75,78-84,86-87,89-110,113-127,130-147,149-154,160-166,170-174,177
+server/src/targets.ts
+  s_640a0c7f80972c::t_f7fe683d3dc838 4-5,8-37,39-40,43,46,48-49,62,64-66,69,74-85,93-95,100-107,111-112,116-128,130-134,137-144,146-147,149-158,164,166-169,173-174,177,179-187,189-199,203-222,224-228,230-239,241-250,253-310,312-348,351,353-369,371-381,384-401,403,415-419,422,424-431,433-456
+server/src/voice.ts
+  s_640a0c7f80972c::t_bde914dca4ff11 15
+server/src/worker.ts
+  s_640a0c7f80972c::t_365520d5cc8bf6 2-11,13-14,16-18,20-24,29-30,35,39-40,44,47-49,51,56,58-68,76,82,91-93,96-98,101,108,113,121-126,128-154,159,164,171-177,181-188,198-204,216-219,232-248,251-255,279,282-289,291-298,300-303,305-310,312-315,325,330-341,344,348,370-374,379,385-388,399-406
+server/tests/async-tasks.test.ts
+  s_640a0c7f80972c::t_87099484c2de26 15,21,60-70,259,267,269,271-272,275,277-287,290-292,298,300-301,304-306
+server/tests/authorizations.test.ts
+  s_640a0c7f80972c::t_e22675d0cbfe7b 10,27-29,54-69,77-99,120,122-124,127-132,134,136,143-145,147-148,155-164
+server/tests/browser-test-routing.test.ts
+  s_640a0c7f80972c::t_92113e3d151516 16,25,37,39,43,46,50,56,58,62,64,73
+server/tests/cloud-computer.test.ts
+  s_640a0c7f80972c::t_00986a51b6c5a2 12,14,33-36,41-53
+server/tests/integration.test.ts
+  s_640a0c7f80972c::t_a112ed89dc0729 10-14,183,189-195,198,210,218,231-232,249,252-254,261,264-265,267-281,286,308,413-414,421-424,426-439,443,445-453,459,470,477,497-499,504,508,514,516,519,525,530,550-552,556-560
+server/tests/observations.test.ts
+  s_640a0c7f80972c::t_ad77e0b0eb4128 329,352-386,388-395,397-405,407-409,428
+server/tests/provider-search.test.ts
+  s_640a0c7f80972c::t_59a5c30668e8d8 172,174,176-177
+server/tests/remote.test.ts
+  s_640a0c7f80972c::t_9c806231fab057 121,123-125,816
+server/tests/ui.test.ts
+  s_640a0c7f80972c::t_1a78990768a65f 3,290,293,303-304,306-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fd27fa0d99125c1c2f8f1a4a1bb9956ebc1b3e45",
+  "prompts": {},
+  "sessions": {
+    "s_640a0c7f80972c": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "d49bbef0-476d-4bb6-bb9e-772e9b9206b0",
+        "model": "litellm-gpt-6.2-sol"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    },
+    "s_7fb063207b6410": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "bc2cc341-8d8e-49c1-8bf1-2e6c31ae23a9",
+        "model": "litellm-gpt-6.2-sol"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    },
+    "s_95bc840316cc26": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b779c87d-a830-4ec2-9151-ea1ec510f397",
+        "model": "litellm-gpt-6.2-sol"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    },
+    "s_a844494c00fbca": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "c4a1d7fe-bceb-40eb-b5c5-eb2f61ff394e",
+        "model": "litellm-gpt-6.2-sol"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    },
+    "s_ccffb01e5b5f46": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "18a88ee2-226b-4abf-ba42-97e39f267130",
+        "model": "litellm-gpt-6.2-sol"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
