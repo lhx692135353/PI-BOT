@@ -22,10 +22,10 @@ const jobs = new Map<string, { finish(text: string): void; fail?(err: Error): vo
 const factory: AgentFactory = async options => {
   let stop: (() => void) | undefined;
   let messages: string[] = [];
-  const tool = async (name: string, args: object) => {
+  const tool = async (name: string, args: object, signal?: AbortSignal) => {
     const t = options.tools.find(t => t.name === name)!;
     assert.ok(t, `missing tool ${name}`);
-    const result = await t.execute(randomUUID(), args, undefined, undefined, {} as any);
+    const result = await t.execute(randomUUID(), args, signal, undefined, {} as any);
     return result.content.filter(c => c.type === "text").map(c => c.text).join("");
   };
   return {
@@ -60,11 +60,13 @@ const factory: AgentFactory = async options => {
       if (text.startsWith("Mac files")) {
         assert.ok(options.tools.some(t => t.name === "write_file"), "device-targeted cloud task mounts node tools");
         onText("PRIVATE Mac output");
-        const approvalCall = tool("request_outside_access", { path: "/tmp/specific", reason: "needed" }).catch(() => {});
+        const approval = new AbortController();
+        const approvalCall = tool("request_outside_access", { path: "/tmp/specific", reason: "needed" }, approval.signal).catch(() => {});
         return await new Promise<string>((resolve, reject) => {
           messages = [];
-          jobs.set("Mac", { messages, finish: (res) => { void approvalCall.finally(() => resolve(res)); }, fail: (err) => { reject(err); } });
-          stop = () => reject(new Error("CANCELLED"));
+          const fail = (err: Error) => { approval.abort(); reject(err); };
+          jobs.set("Mac", { messages, finish: (res) => { void approvalCall.then(() => resolve(res)); }, fail });
+          stop = () => fail(new Error("CANCELLED"));
         });
       }
       assert.ok(!options.tools.some(t => t.name === "write_file"), "pure cloud task has no node file tools");

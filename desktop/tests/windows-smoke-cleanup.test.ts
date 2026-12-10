@@ -6,21 +6,18 @@ import { runInNewContext } from 'node:vm';
 
 // Run the actual Windows-only packaging smoke with IO doubles on every platform.
 // Delayed close events model the gap between receiving a result/exit and releasing handles.
-async function smoke(workerResult = true) {
+async function smoke(serviceExitCode = 0) {
   const source = await readFile(new URL('../scripts/smoke-windows-runtime.mjs', import.meta.url), 'utf8');
   const body = source.replace(/^import .*;\n/gm, '').replace(/import\.meta\.url/g, "'file:///smoke.mjs'");
   let openHandles = 0;
   let cleanup: unknown;
   const timers = new Set<ReturnType<typeof setTimeout>>();
-  const child = () => {
+  const child = (exitCode: number) => {
     const c = Object.assign(new EventEmitter(), {
       exitCode: null as number | null, signalCode: null as string | null,
       stdout: new EventEmitter(), stderr: new EventEmitter(),
-      stdin: Object.assign(new EventEmitter(), { end: () => finish(0) }),
-      kill: () => finish(null), send: (_data: unknown, callback: (error?: Error) => void) => {
-        callback();
-        setImmediate(() => workerResult ? c.emit('message', { ok: true, result: { bytes: [], text: '随包文档验证' } }) : finish(0));
-      },
+      stdin: Object.assign(new EventEmitter(), { end: () => finish(exitCode) }),
+      kill: () => finish(null),
     });
     openHandles++;
     let closing = false;
@@ -40,10 +37,10 @@ async function smoke(workerResult = true) {
     dirname: () => '/', resolve: (...parts: string[]) => parts.join('/'), join: (...parts: string[]) => parts.join('/'), fileURLToPath: () => '/smoke.mjs',
     cp: async () => {},
     rmSync: (_path: string, options: unknown) => { assert.equal(openHandles, 0, 'cleanup must wait for every child close'); cleanup = options; },
-    fork: () => child(),
     spawn: (_binary: string, args: string[]) => {
-      const c = child();
-      if (args.includes('status')) setImmediate(() => { c.stdout.emit('data', '{}'); c.stdin.end(); });
+      const isCli = args.includes('status');
+      const c = child(isCli ? 0 : serviceExitCode);
+      if (isCli) setImmediate(() => { c.stdout.emit('data', '{}'); c.stdin.end(); });
       else setImmediate(() => c.stdout.emit('data', 'service ready'));
       return c;
     },
@@ -55,14 +52,16 @@ async function smoke(workerResult = true) {
   };
   try {
     await runInNewContext(`(async () => { ${body}\n })()`, context);
-    assert.deepEqual(JSON.parse(JSON.stringify(cleanup)), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  } finally { for (const timer of timers) clearTimeout(timer); }
+  } finally {
+    for (const timer of timers) clearTimeout(timer);
+    assert.deepEqual(cleanup && JSON.parse(JSON.stringify(cleanup)), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
 }
 
-test('Windows packaging smoke waits for worker, CLI and service close before retried cleanup', async () => {
+test('Windows packaging smoke waits for CLI and service close before retried cleanup', async () => {
   await smoke();
 });
 
-test('Windows packaging smoke fails if a document worker exits without a result', async () => {
-  await assert.rejects(smoke(false), /exited without a result/);
+test('Windows packaging smoke reports a failed service shutdown and still cleans up', async () => {
+  await assert.rejects(smoke(1), /Standalone shutdown failed \(1\)/);
 });

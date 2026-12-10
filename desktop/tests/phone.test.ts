@@ -2,7 +2,7 @@ import { test as nodeTest, type TestContext } from 'node:test';
 // The implementation invokes /usr/bin/flock; retain full coverage on Linux CI.
 const test=(name:string,fn:(t:TestContext)=>void|Promise<void>)=>nodeTest(name,{skip:process.platform!=='linux' && 'Requires Linux /usr/bin/flock'},fn);
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PhoneController } from '../packages/service/src/phone.js';
@@ -49,7 +49,10 @@ test('human takeover aborts in-flight NodeDaemon phone command and blocks new ph
  const {NodeDaemon}=await import('../packages/service/src/node-daemon.js');
  const root=mkdtempSync(join(tmpdir(),'phone-daemon-')),cfg=join(root,'phone.json'),slowScript=join(root,'adb.cjs');
  writeFileSync(slowScript,`#!${process.execPath}
-if(process.argv.includes('slow'))setTimeout(()=>{},30000);
+if(process.argv.at(-1)==="'slow'"){
+  require('node:fs').writeFileSync(${JSON.stringify(join(root,'started'))}, '');
+  setTimeout(()=>{},30000);
+}
 else process.stdout.write('device');
 `,{mode:0o700});
  writeFileSync(cfg,JSON.stringify({enabled:true,adbPath:slowScript,ffmpegPath:slowScript,lockPath:join(root,'lock'),serial:'emulator-5556',adbPort:5038}),{mode:0o600});
@@ -57,10 +60,13 @@ else process.stdout.write('device');
  const daemon=new NodeDaemon({libraryRoot:join(root,'lib'),dataDir:join(root,'data'),phoneConfigPath:cfg,send:m=>results.push(m)});
  try{
   const pending=daemon.handleNodeRpc({id:'rpc-1',operation_id:'op-1',action:'phone_adb',slug:'test',args:{command:'phone-adb shell slow',timeout_seconds:40}});
-  await new Promise(r=>setTimeout(r,120));
+  const deadline=Date.now()+5000;
+  while(!existsSync(join(root,'started')) && results.length===0 && Date.now()<deadline) await new Promise(r=>setTimeout(r,10));
+  assert.ok(existsSync(join(root,'started')), 'fake ADB must start before takeover');
   daemon.suspendPhoneCommands();
   await pending;
   assert.equal(results.at(-1).ok,false);
+  assert.match(results.at(-1).error,/CANCELLED/);
   await daemon.handleNodeRpc({id:'rpc-2',operation_id:'op-2',action:'phone_adb',slug:'test',args:{command:'phone-adb get-state'}});
   assert.equal(results.at(-1).ok,false);
   assert.match(results.at(-1).error,/人工接管/);

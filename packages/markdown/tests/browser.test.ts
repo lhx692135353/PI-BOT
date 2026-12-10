@@ -33,9 +33,11 @@ test("math and chemistry render with local fonts, source copy, selection freezin
     const clipboardData=new DataTransfer();root.dispatchEvent(new ClipboardEvent("copy",{bubbles:true,cancelable:true,clipboardData}));return clipboardData.getData("text/plain");
   });
   assert.match(copied,/\$t_3\$/);assert.match(copied,/\\ce\{H2SO4\}/);assert.doesNotMatch(copied,/⧉/);
+  const selectedNode = await page.locator(".pi-markdown > p").first().elementHandle();
   await page.waitForTimeout(60);
   await page.evaluate(()=>(window as any).setMarkdown("new $x_1$"));await page.waitForTimeout(80);
   assert.match(await page.locator(".pi-markdown").innerText(),/溶解度/);
+  assert.equal(await selectedNode?.evaluate(node=>node.isConnected),true,"a frozen update must preserve selected DOM nodes");
   await page.evaluate(()=>getSelection()?.removeAllRanges());await page.waitForFunction(()=>document.querySelector(".pi-markdown")?.textContent?.includes("new"));
   await page.evaluate(()=>(window as any).setMarkdown("$\\unknowncommand{x}$"));await page.locator(".pi-math-error").waitFor();
   await page.evaluate(()=>(window as any).setMarkdown("$x_"));assert.equal(await page.locator(".katex").count(),0);
