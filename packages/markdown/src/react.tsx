@@ -15,9 +15,10 @@ export function Markdown({source,className,host}:{source:string;className?:strin
     previewImage:(src,alt)=>{if(callbacks.current?.previewImage)callbacks.current.previewImage(src,alt);else setPreview({src,alt});},
     selection:active=>{callbacks.current?.selection?.(active);if(!active)setShown(latest.current);},
   }),[]);
-  const html=useMemo(()=>renderMarkdown(shown),[shown]);
+  // Keep the prop identity stable so a parent update cannot rewrite selected DOM.
+  const html=useMemo(()=>({__html:renderMarkdown(shown)}),[shown]);
   return <>
-    <div ref={root} className={`pi-markdown ${className??""}`} dangerouslySetInnerHTML={{__html:html}}/>
+    <div ref={root} className={`pi-markdown ${className??""}`} dangerouslySetInnerHTML={html}/>
     {preview&&<div className="pi-markdown-lightbox" role="dialog" aria-modal="true" aria-label={preview.alt} onClick={()=>setPreview(null)}><button type="button" autoFocus aria-label="关闭图片" onClick={()=>setPreview(null)}>×</button><img src={preview.src} alt={preview.alt} onClick={e=>e.stopPropagation()}/></div>}
   </>;
 }

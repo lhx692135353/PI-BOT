@@ -12,7 +12,7 @@ import { goalRequest, manageGoals, wakeGoals } from "./automations.js";
 import { ACTIVE, collaborators, finishRun, ownBot, resolveModel, systemPrompt } from "./bots.js";
 import { forgottenContext, maskForgotten } from "./memory.js";
 import { complete } from "./llm.js";
-import { cancelRun, dispatchDevice } from "./runs.js";
+import { cancelRun } from "./runs.js";
 import {targetPrompt} from "./targets.js";
 import { readVoiceTicket, user, Vault, type LlmClaims } from "./security.js";
 import { inferProvider } from "./providers.js";
@@ -569,7 +569,6 @@ class VoiceSession {
           requirements:args.requirements, resources:args.resources, resource_key:args.resource_key, decision_reason:args.decision_reason,
           request_id: tool.call_id || randomUUID(),
         },this.s));
-        if (created.run?.executor === "device") await dispatchDevice(this.db, this.s, this.hub, created.run.run_id);
         return JSON.stringify({ title: created.task.title, status: created.task.status, task_id: created.task.id });
       }
       if (tool.name === "device_status") {

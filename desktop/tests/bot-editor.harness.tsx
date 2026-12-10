@@ -9,23 +9,33 @@ const models: ModelOption[] = [{ id: 'existing-model', name: 'Existing model', i
 window.agent = {
   call: async (method, input: any) => {
     history.push({ method, input });
-    if (method === 'cliProfiles') return {
-      cursor: { installed: true, profiles: [{ id: '/existing/profile', label: 'Saved profile' }] },
-      codex: { installed: true, profiles: [{ id: '/existing/profile', label: 'Saved profile' }] },
-    };
     return { id: 'saved-bot', ...input };
   },
-  subscribe: () => () => {}, computerName: async () => '', defaultServerUrl: async () => '', openLibrary: async () => {}, openExternal: async () => {},
+  subscribe: () => () => {},
+  computerName: async () => '',
+  defaultServerUrl: async () => '',
+  openLibrary: async () => {},
+  openExternal: async () => {},
 };
 const root = createRoot(document.getElementById('root')!);
-function render(runtime?: Bot['runtime'], noModels = false) {
+function render(editing = false, noModels = false) {
   history.length = 0;
   saved.length = 0;
-  const bot = runtime ? {
-    id: 'existing-bot', name: 'Existing bot', persona: 'Keep persona', model_id: 'existing-model', runtime,
-    cli_profile: '/existing/profile', cli_directory: '/existing/project', avatar: avatarFor('existing-bot'),
-  } as Bot : undefined;
-  root.render(<BotEditor key={`${runtime}-${noModels}`} bot={bot} models={noModels ? [] : models} deviceId="existing-device" onClose={() => {}} onSaved={bot => saved.push(bot)} />);
+  const bot = editing ? ({
+    id: 'existing-bot',
+    name: 'Existing bot',
+    slug: 'existing-bot',
+    persona: 'Keep persona',
+    model_id: 'existing-model',
+    runtime: 'pi',
+    avatar: avatarFor('existing-bot'),
+    created_at: new Date().toISOString(),
+    last_active_at: new Date().toISOString(),
+    latest_run: null,
+    pending_approvals: [],
+    activity: { running_count: 0, queued_count: 0, summary: null },
+  } as unknown as Bot) : undefined;
+  root.render(<BotEditor key={`${editing}-${noModels}`} bot={bot} models={noModels ? [] : models} onClose={() => {}} onSaved={bot => saved.push(bot)} />);
 }
 (window as any).__editorHarness = { history, saved, render };
 render();

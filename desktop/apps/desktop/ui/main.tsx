@@ -8,6 +8,7 @@ import type { AccountState, AppEvent, Bot, CloudComputer, Device, LocalActivity,
 import { uniqueById } from './unique.js';
 import { bridge, call, errorText } from './bridge.js';
 import { BotEditor } from './editor.js';
+import { deviceCapabilityLabels } from './device-capabilities.js';
 import { Timeline } from './timeline.js';
 import { appendOptimistic, applyStream, clearTimelines, mergeOlder, mergeTail, readBots, readTimeline, settleOptimistic, writeBots, writeTimeline, type TimelinePage } from './timeline-cache.js';
 import { BotListItem } from './bot-list-item.js';
@@ -101,7 +102,10 @@ function Settings({ state, cloud, onClose, onOpenPhone, onPreviewIntro }: { stat
   useEffect(() => {
     void refresh();
     void call<{ pstack_enabled: boolean }>('preferences').then(prefs => setPstack(prefs.pstack_enabled)).catch(e => setError(errorText(e)));
-    return bridge.subscribe(event => { if (event.type === 'bots' || event.type === 'account') void refresh(); });
+    // Device presence can change without a Bot or account event.
+    const timer = window.setInterval(() => void refresh(), 5_000);
+    const unsubscribe = bridge.subscribe(event => { if (event.type === 'bots' || event.type === 'account') void refresh(); });
+    return () => { window.clearInterval(timer); unsubscribe(); };
   },[]);
   const revoke = async (device: Device) => {
     if (!await confirmAction(`解绑「${device.label}」？该电脑上的文件保留，绑定它的 Bot 将等待重新选择执行电脑。`)) return;
@@ -128,15 +132,21 @@ function Settings({ state, cloud, onClose, onOpenPhone, onPreviewIntro }: { stat
           <SavedAuthorizations />
           <h3>执行电脑</h3>
           {cloud && <div className="device-row"><span>{cloud.label} · Linux · {cloud.online ? '在线' : '准备中'} · 资料库</span></div>}
-          {uniqueById(devices.filter(d=>!d.revoked_at)).map(d=>(
-            <div key={d.id} className="device-row">
-              <span>{d.label} · {d.platform === 'linux' ? 'Linux' : d.platform === 'darwin' ? 'macOS' : d.platform === 'win32' ? 'Windows' : '未知平台'} · {d.online ? '在线' : '离线'}{d.id === state.deviceId ? ' · 本机' : ''}</span>
-              <span className="device-actions">
-                <DevicePhoneButton device={d} onOpen={() => onOpenPhone(d)} />
-                <button type="button" className="ghost danger small" onClick={()=>void revoke(d)}>解绑</button>
-              </span>
-            </div>
-          ))}
+          {uniqueById(devices.filter(d=>!d.revoked_at)).map(d=>{
+            const caps = deviceCapabilityLabels(d);
+            return (
+              <div key={d.id} className="device-row">
+                <span>
+                  {d.label} · {d.platform === 'linux' ? 'Linux' : d.platform === 'darwin' ? 'macOS' : d.platform === 'win32' ? 'Windows' : '未知平台'} · {d.online ? '在线' : '离线'}{d.id === state.deviceId ? ' · 本机' : ''}
+                  {caps.length > 0 && <span className="device-capabilities">{caps.map(label => <span key={label} className="pill">{label}</span>)}</span>}
+                </span>
+                <span className="device-actions">
+                  <DevicePhoneButton device={d} onOpen={() => onOpenPhone(d)} />
+                  <button type="button" className="ghost danger small" onClick={()=>void revoke(d)}>解绑</button>
+                </span>
+              </div>
+            );
+          })}
           {error && <p className="error">{error}</p>}
           <footer>
             <button className="ghost danger" onClick={async () => { if (await confirmAction('退出登录并解绑这台电脑？资料库文件会保留。')) void call('logout').then(onClose).catch(e => setError(errorText(e))); }}>退出登录</button>
@@ -462,7 +472,7 @@ function App() {
                 <PiBot botId={bot.id} avatar={bot.avatar} mood={botMood(bot, activities[bot.id], now)} size={52} followPointer />
                 <span className="bot-title">
                   <h1>{bot.name}</h1>
-                  <span className="muted small cli-path" title={bot.cli_directory ?? undefined}>{bot.runtime === 'cursor' || bot.runtime === 'codex' ? `${bot.runtime === 'cursor' ? '本机 Cursor' : '本机 Codex'} · ${bot.cli_directory}` : `${bot.is_main ? '主智能体 · ' : ''}${models.find(m => m.id === bot.model_id)?.name ?? '默认模型'}`}</span>
+                  <span className="muted small">{`${bot.is_main ? '主智能体 · ' : ''}${models.find(m => m.id === bot.model_id)?.name ?? '默认模型'}`}</span>
                 </span>
               </button>
               {capturing && <button type="button" className="ghost" onClick={stopMeetingCapture}>结束收听</button>}
@@ -525,7 +535,7 @@ function App() {
         </div>
       </>}
       {phoneTarget && <PhoneDock key={phoneAssociationKey(account.serverUrl, account.user?.id ?? null)} associationKey={phoneAssociationKey(account.serverUrl, account.user?.id ?? null)} botId={phoneTarget.botId ? bot?.id ?? phoneTarget.botId : null} pinnedDeviceId={phoneTarget.deviceId} devices={devices} executionDeviceId={null} onClose={() => setPhoneTarget(null)} />}
-      {editor && <BotEditor bot={editor === 'new' ? undefined : editor} models={models} deviceId={account.deviceId} onClose={() => setEditor(null)} onSaved={b => { setEditor(null); setSelected(b.id); void loadBots(); }} />}
+      {editor && <BotEditor bot={editor === 'new' ? undefined : editor} models={models} onClose={() => setEditor(null)} onSaved={b => { setEditor(null); setSelected(b.id); void loadBots(); }} />}
       {settings && <Settings state={account} cloud={cloud} onClose={() => setSettings(false)} onOpenPhone={device => { setSettings(false); setPhoneTarget({ botId: null, deviceId: device.id }); }} onPreviewIntro={() => { setSettings(false); setIntroKey(k => (k ?? 0) + 1); }} />}
       {introKey !== null && <IronManIntro key={introKey} onDone={finishIntro} />}
     </div>

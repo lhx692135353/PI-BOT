@@ -4,11 +4,11 @@ import { EventEmitter } from 'node:events';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
+import { NODE_PROTOCOL_VERSION } from '@pi-bot/runtime-contracts';
 import { type Database, type Row, type Tx } from '../src/db.js';
 import { settings } from '../src/config.js';
 import { Hub } from '../src/hub.js';
 import { sockets } from '../src/sockets.js';
-import { DEVICE_CONNECTION_REPLACED, DEVICE_OFFLINE, SERVER_RESTARTED, failDeviceRuns, failOrphanedDeviceRuns } from '../src/runs.js';
 import { sha256 } from '../src/security.js';
 
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise<void>(resolve => setImmediate(resolve)); };
@@ -53,7 +53,6 @@ async function harness(t: TestContext) {
     public_key: keys.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64'), revoked_at: null as Date | null };
   const calls: { sql: string; args: unknown[] }[] = [];
   const runs: Row[] = [];
-  const tasks: Row[] = [];
   let onOne: ((sql: string, args: unknown[]) => Promise<Row | undefined>) | undefined;
   let onRows: ((sql: string, args: unknown[]) => Promise<Row[] | undefined>) | undefined;
   const tx = {
@@ -76,12 +75,6 @@ async function harness(t: TestContext) {
       if (onRows) {
         const result = await onRows(sql, args);
         if (result !== undefined) return result;
-      }
-      if (sql.startsWith('SELECT run_id FROM bot_runs')) return runs;
-      if (sql.startsWith('UPDATE agent_tasks SET status=\'failed\'')) return tasks;
-      if (sql.startsWith('UPDATE bot_runs SET status=$2')) {
-        const run = runs.find(r => r.run_id === args[0]);
-        if (run) { run.status = args[1]; run.error = args[2]; }
       }
       return [];
     },
@@ -115,13 +108,13 @@ async function harness(t: TestContext) {
     } });
     return ws;
   };
-  const addRun = (id: string, policy = 'cloud_allowed', status = 'running') => {
-    const run = { run_id: id, executor: 'device', status, execution_policy: policy,
-      user_id: owner.user_id, bot_id: 'bot', assistant_message_id: id, lane: 'chat', origin: 'user' };
+  const addRun = (id: string, status = 'running') => {
+    const run = { run_id: id, executor: 'cloud', status, default_target: `device:${device.device_id}`,
+      user_id: owner.user_id, bot_id: 'bot', assistant_message_id: id, lane: 'task', origin: 'user' };
     runs.push(run);
     return run as Row;
   };
-  return { db, hub, device, owner, open, calls, runs, tasks, addRun, intervals,
+  return { db, hub, device, owner, open, calls, runs, addRun, intervals,
     advance(ms: number) { now += ms; },
     setOne(fn: typeof onOne) { onOne = fn; }, setRows(fn: typeof onRows) { onRows = fn; } };
 }
@@ -132,7 +125,7 @@ test('JSON heartbeat bypasses slow business work and prevents false idle termina
   const slow = deferred();
   h.setRows(async sql => { if (sql.includes('SET next_wake_at')) { await slow.promise; return []; } });
   t.after(() => slow.resolve());
-  ws.message({ type: 'capabilities', features: ['always-on-v1'] });
+  ws.message({ type: 'node_hello', protocol: NODE_PROTOCOL_VERSION, platform: 'darwin', features: ['always-on-v1', 'files', 'shell'] });
   await flush();
   h.advance(45000);
   ws.message({ type: 'ping' });
@@ -167,11 +160,18 @@ test('pending and failed signed authentication never receive pong', async t => {
   assert.equal(invalid.closeCode, 4401);
 });
 
-test('replacement heartbeat waits for lifecycle cleanup and ignores the detached previous socket', async t => {
+test('replacement heartbeat waits for lifecycle attach and ignores the detached previous socket', async t => {
   const h = await harness(t), old = h.open();
   await flush();
   const gate = deferred();
-  h.setRows(async sql => { if (sql.startsWith('SELECT run_id FROM bot_runs')) { await gate.promise; return []; } });
+  let lockNextUpdate = true;
+  h.setOne(async sql => {
+    if (lockNextUpdate && sql.includes('revoked_at IS NULL AND key_version=$2 RETURNING')) {
+      lockNextUpdate = false;
+      await gate.promise;
+      return { device_id: h.device.device_id };
+    }
+  });
   t.after(() => gate.resolve());
   const replacement = h.open();
   replacement.message({ type: 'ping' });
@@ -180,11 +180,8 @@ test('replacement heartbeat waits for lifecycle cleanup and ignores the detached
   await flush();
   assert.equal(old.pongs, 0);
   assert.equal(replacement.pongs, 0);
-  assert.equal(h.hub.count(), 0);
   gate.resolve();
   await flush();
-  // The old socket's queued close lifecycle may still suppress the early ping.
-  // Once all lifecycle cleanup settles, fresh heartbeats must be acknowledged.
   assert.equal(h.hub.count(), 1);
   replacement.message({ type: 'ping' });
   await flush();
@@ -217,9 +214,14 @@ test('heartbeat validation is single-flight while its database lane is slow', as
   await flush();
 });
 
-test('close during awaited cleanup cannot attach a dead connection or send hello/pong', async t => {
+test('close during awaited handshake cannot attach a dead connection or send hello/pong', async t => {
   const h = await harness(t), gate = deferred();
-  h.setRows(async sql => { if (sql.startsWith('SELECT run_id FROM bot_runs')) { await gate.promise; return []; } });
+  h.setOne(async sql => {
+    if (sql.includes('revoked_at IS NULL AND key_version=$2 RETURNING')) {
+      await gate.promise;
+      return { device_id: h.device.device_id };
+    }
+  });
   t.after(() => gate.resolve());
   const ws = h.open();
   ws.message({ type: 'ping' });
@@ -231,9 +233,14 @@ test('close during awaited cleanup cannot attach a dead connection or send hello
   assert.equal(ws.frames.length, 0);
 });
 
-test('attachment resets idle clock after a long handshake/cleanup', async t => {
+test('attachment resets idle clock after a long handshake', async t => {
   const h = await harness(t), gate = deferred();
-  h.setRows(async sql => { if (sql.startsWith('SELECT run_id FROM bot_runs')) { await gate.promise; return []; } });
+  h.setOne(async sql => {
+    if (sql.includes('revoked_at IS NULL AND key_version=$2 RETURNING')) {
+      await gate.promise;
+      return { device_id: h.device.device_id };
+    }
+  });
   t.after(() => gate.resolve());
   const ws = h.open();
   await flush();
@@ -247,23 +254,55 @@ test('attachment resets idle clock after a long handshake/cleanup', async t => {
   assert.equal(ws.terminated, true);
 });
 
-test('replacement cleanup uses replacement error; detached socket cannot pong or damage new work', async t => {
+test('socket replacement and disconnect preserve cloud runs instead of killing them', async t => {
   const h = await harness(t), old = h.open();
   await flush();
-  const interrupted = h.addRun('interrupted');
+  const activeRun = h.addRun('cloud-active');
   const replacement = h.open();
   await flush();
   assert.equal(old.closeCode, 4409);
-  assert.equal(interrupted.error, DEVICE_CONNECTION_REPLACED);
-  assert.equal(replacement.frames.some(frame => frame.type === 'hello'), true);
-  const fresh = h.addRun('fresh');
+  assert.equal(activeRun.status, 'running', 'cloud harness run stays alive across device socket replacement');
+  assert.equal(replacement.frames.some(frame => frame.type === 'hello' && frame.node_protocol === NODE_PROTOCOL_VERSION), true);
   old.message({ type: 'ping' });
   await flush();
   assert.equal(old.pongs, 0);
-  assert.equal(fresh.status, 'running');
   replacement.close();
   await flush();
-  assert.equal(fresh.error, DEVICE_OFFLINE);
+  assert.equal(activeRun.status, 'running', 'cloud harness run stays alive when device socket disconnects');
+  assert.equal(h.hub.recentlyDisconnected(h.device.device_id, 15000), true);
+});
+
+test('node_hello registers peripheral capabilities while legacy capabilities clients receive protocol_outdated', async t => {
+  const h = await harness(t), legacy = h.open();
+  await flush();
+  legacy.message({ type: 'capabilities', features: ['files', 'shell'] });
+  await flush();
+  assert.equal(legacy.frames.some(f => f.type === 'protocol_outdated' && f.required_node_protocol === NODE_PROTOCOL_VERSION), true);
+  assert.equal(h.hub.device(h.owner.user_id, h.device.device_id)?.legacyProtocol, true);
+  assert.deepEqual(h.hub.device(h.owner.user_id, h.device.device_id)?.capabilities, []);
+
+  const modern = h.open();
+  await flush();
+  const presence: string[][] = [];
+  h.hub.subscribe(h.owner.user_id, event => {
+    if (event.type === 'presence') presence.push([...h.hub.device(h.owner.user_id, h.device.device_id)?.capabilities ?? []]);
+  });
+  modern.message({
+    type: 'node_hello',
+    protocol: NODE_PROTOCOL_VERSION,
+    platform: 'win32',
+    arch: 'x64',
+    features: ['files', 'shell', 'browser', 'desktop', 'coding-cli:codex', 'unknown-feature'],
+  });
+  await flush();
+  const conn = h.hub.device(h.owner.user_id, h.device.device_id)!;
+  assert.equal(conn.legacyProtocol, false);
+  assert.equal(conn.nodeInfo?.platform, 'win32');
+  assert.deepEqual(conn.capabilities, ['files', 'shell', 'browser', 'desktop', 'coding-cli:codex']);
+  assert.deepEqual(presence, [['files', 'shell', 'browser', 'desktop', 'coding-cli:codex']]);
+  modern.message({ type: 'capabilities', features: ['files', 'shell'] });
+  await flush();
+  assert.deepEqual(presence.at(-1), ['files', 'shell']);
 });
 
 test('periodic validation checks revocation and key version even without business messages', async t => {
@@ -314,7 +353,6 @@ test('stale heartbeat DB completion cannot kick an authenticated replacement', a
   h.setOne(undefined);
   const replacement = h.open();
   await flush();
-  // Make the old validation finish as revoked, but restore the current key first.
   h.device.revoked_at = new Date();
   gate.resolve();
   await flush();
@@ -324,30 +362,4 @@ test('stale heartbeat DB completion cannot kick an authenticated replacement', a
   replacement.message({ type: 'ping' });
   await flush();
   assert.equal(replacement.pongs, 1);
-});
-
-test('restart distinguishes ordinary runs/tasks, preserves queued automation and automation error', async t => {
-  const h = await harness(t);
-  const ordinary = h.addRun('ordinary');
-  const queued = h.addRun('queued', 'device_only', 'queued');
-  const automation = h.addRun('automation', 'device_only');
-  h.tasks.push({ task_id: 'delegation', kind: 'delegation', user_id: h.owner.user_id, parent_bot_id: 'parent', target_bot_id: 'target' });
-  await failOrphanedDeviceRuns(h.db);
-  assert.equal(ordinary.error, SERVER_RESTARTED);
-  assert.equal(automation.error, 'AUTOMATION_DEVICE_OFFLINE');
-  assert.equal(queued.status, 'queued');
-  assert.ok(h.calls.some(c => c.sql.includes("SET status='waiting_device'")));
-  assert.ok(h.calls.some(c => c.sql.startsWith('UPDATE agent_tasks') && c.args[0] === SERVER_RESTARTED));
-  assert.ok(h.calls.some(c => c.sql.startsWith('INSERT INTO agent_task_messages') && c.args[5] === SERVER_RESTARTED));
-  assert.notEqual(SERVER_RESTARTED, DEVICE_CONNECTION_REPLACED);
-});
-
-test('replacement reason propagates to delegated tasks while queued device-only work stays queued', async t => {
-  const h = await harness(t);
-  const queued = h.addRun('queued', 'device_only', 'queued');
-  h.tasks.push({ task_id: 'delegation', kind: 'delegation', user_id: h.owner.user_id, parent_bot_id: 'parent', target_bot_id: 'target' });
-  await failDeviceRuns(h.db, h.device.device_id, DEVICE_CONNECTION_REPLACED);
-  assert.equal(queued.status, 'queued');
-  assert.ok(h.calls.some(c => c.sql.startsWith('UPDATE agent_tasks') && c.args[1] === DEVICE_CONNECTION_REPLACED));
-  assert.ok(h.calls.some(c => c.sql.startsWith('INSERT INTO agent_task_messages') && c.args[5] === DEVICE_CONNECTION_REPLACED));
 });

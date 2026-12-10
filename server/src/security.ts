@@ -82,14 +82,12 @@ export const issueToken = (u: Row, s: Settings) =>
     .sign(secret(s));
 export interface LlmClaims {
   sub: string;
-  src: "device" | "cloud" | "memory" | "test";
+  src: "cloud" | "memory" | "test";
   bot?: string;
-  did?: string;
-  kv?: number;
 }
 /** Short-lived bearer for the model proxy. Provider keys never leave the server. */
 export const issueLlmToken = (claims: LlmClaims, s: Settings, ttl = s.llmTokenTtl) =>
-  new SignJWT({ typ: "llm", src: claims.src, bot: claims.bot, did: claims.did, kv:claims.kv })
+  new SignJWT({ typ: "llm", src: claims.src, bot: claims.bot })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(claims.sub)
     .setIssuedAt()
@@ -125,8 +123,7 @@ export async function llmCaller(tx: Tx, headers: Row, s: Settings) {
   if (!token) fail(401, "需要认证");
   const payload = await verifyToken(token!, s, "llm");
   const u = await activeUser(tx, payload.sub!);
-  if (!["device","cloud","memory","test"].includes(String(payload.src))) fail(401,"请升级执行端并重新登录");
-  if (payload.src === "device" && !await tx.one("SELECT 1 FROM devices WHERE device_id=$1 AND user_id=$2 AND revoked_at IS NULL AND key_version=$3 FOR SHARE",[payload.did,payload.sub,payload.kv??0])) fail(401,"设备已解绑");
+  if (!["cloud", "memory", "test"].includes(String(payload.src))) fail(401, "请升级执行端并重新登录");
   return { user: u, claims: payload as unknown as LlmClaims };
 }
 export function decodeBase64(value: string, size?: number) {

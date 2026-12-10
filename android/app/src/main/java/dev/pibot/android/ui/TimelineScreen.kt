@@ -632,7 +632,16 @@ private fun ApprovalCard(approval: Approval, onDecide: suspend (String) -> Unit)
     ) {
         val login = approval.kind == "browser_login"
         val browser = login || approval.kind == "browser_access"
-        Text(if (login) "测试暂停，等待你登录" else if (browser) "浏览器测试需要访问站点" else "想访问资料库以外的位置", fontWeight = FontWeight.SemiBold)
+        val desktop = approval.kind == "desktop_access"
+        Text(
+            when {
+                desktop -> "想操控电脑桌面（Computer Use）"
+                login -> "测试暂停，等待你登录"
+                browser -> "浏览器等待你完成操作或授权"
+                else -> "想访问资料库以外的位置"
+            },
+            fontWeight = FontWeight.SemiBold,
+        )
         Spacer(Modifier.height(8.dp))
         Text(approval.path, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().background(Card, RoundedCornerShape(8.dp)).padding(8.dp))
         if (approval.reason.isNotBlank()) {

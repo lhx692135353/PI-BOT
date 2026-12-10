@@ -81,7 +81,7 @@ test("Qwen chat and report requests explicitly disable default thinking without 
   const model = { model_id: "model", provider: "bailian", provider_model: "qwen3.8-flash", capabilities:{reasoning:"configurable",reasoning_off:{reasoning:{effort:"none"}}}, max_tokens: 1000,
     base_url: `http://127.0.0.1:${(provider.address() as any).port}/v1`, secret: new Vault(s.vaultFile).seal("sk-test", "model") };
   app.post<{ Params: { lane: string }; Body: Record<string, unknown> }>("/:lane", (req, reply) =>
-    proxyResponses(db, s, { sub: "user", src: "device" }, model, req.body, reply, new AbortController().signal,
+    proxyResponses(db, s, { sub: "user", src: "cloud" }, model, req.body, reply, new AbortController().signal,
       { run: { lane: req.params.lane === "report" ? "conversation" : req.params.lane, origin: req.params.lane } }));
   const input = { input: "核对任务状态", tools: [{ type: "function", name: "task_status" }] };
   try {

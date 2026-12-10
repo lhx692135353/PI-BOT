@@ -4,14 +4,18 @@ import { fail, type Row, type Tx } from './db.js';
 import type { Hub } from './hub.js';
 import type { Settings } from './config.js';
 
-export const deviceOut = (d: Row, online: boolean) => ({
+export const deviceOut = (d: Row, online: boolean, capabilities: string[] = []) => ({
   concurrency_limit: d.concurrency_limit,
   id: d.device_id, user_id: d.user_id, label: d.label, platform: d.platform,
   created_at: d.created_at, last_seen_at: d.last_seen_at, revoked_at: d.revoked_at, online: !d.revoked_at && online,
+  capabilities,
 });
 export async function deviceList(tx: Tx, hub: Hub, userId: string) {
   return (await tx.rows('SELECT * FROM devices WHERE user_id=$1 ORDER BY created_at,device_id', [userId]))
-    .map(d => deviceOut(d, !!hub.device(userId, d.device_id)));
+    .map(d => {
+      const conn = d.revoked_at ? undefined : hub.device(userId, d.device_id);
+      return deviceOut(d, !!conn && !conn.legacyProtocol, conn?.capabilities ?? []);
+    });
 }
 /** A server connection snapshot, not a command/resource probe or a last-seen inference. */
 export async function deviceStatus(tx: Tx, hub: Hub, userId: string, deviceId?: string) {

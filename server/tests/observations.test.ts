@@ -9,9 +9,6 @@ import { settings } from "../src/config.js";
 import { issueLlmToken } from "../src/security.js";
 import { buildContext, finishRun } from "../src/bots.js";
 import { createRunner } from "../src/runner.js";
-import { Executor } from "../../desktop/packages/service/src/executor.js";
-import { handleRunEvent } from "../src/runs.js";
-import { Hub } from "../src/hub.js";
 import { ObservationExporter } from "../src/langfuse-exporter.js";
 import {
   bounded,
@@ -329,7 +326,7 @@ test(
 );
 
 test(
-  "real Pi extensions report internal tools from both cloud Runner and Mac Executor to our cloud only",
+  "real Pi extensions report internal tools from unified cloud Runner to our cloud only",
   { skip },
   async () => {
     const base = `http://127.0.0.1:${(app.server.address() as any).port}`;
@@ -352,109 +349,64 @@ test(
       return nativeFetch(input, init);
     };
     try {
-      for (const executor of ["cloud", "device"] as const) {
-        const id = (
-          await api(`/bots/${bot}/messages`, {
-            text: "创建能力链路测试",
-            request_id: randomUUID(),
-          })
-        ).data.run.id;
-        let deviceId: string | undefined;
-        if (executor === "device") {
-          deviceId = randomUUID();
-          await db.tx(async (tx) => {
-            await tx.insert("devices", {
-              device_id: deviceId,
-              user_id: userId,
-              public_key: Buffer.alloc(32, 1).toString("base64"),
-              label: "test Mac",
-            });
-            await tx.rows(
-              "UPDATE bot_runs SET executor='device',device_id=$2 WHERE run_id=$1",
-              [id, deviceId],
-            );
-          });
+      const id = (
+        await api(`/bots/${bot}/messages`, {
+          text: "创建能力链路测试",
+          request_id: randomUUID(),
+        })
+      ).data.run.id;
+      const context = await db.tx(async (tx) =>
+        buildContext(tx, s, await tx.get("bot_runs", id)),
+      );
+      const llmToken = await issueLlmToken(
+        { sub: userId, src: "cloud", bot },
+        s,
+      );
+      const response = await runner.inject({
+        method: "POST",
+        url: "/runs",
+        headers: { authorization: `Bearer ${"r".repeat(40)}` },
+        payload: { run: context, base_url: `${base}/llm/v1`, token: llmToken },
+      });
+      assert.equal(response.statusCode, 200);
+      const events = response.body
+        .trim()
+        .split("\n")
+        .map((x) => JSON.parse(x));
+      const observations = events.filter((e) => e.type === "observation");
+      assert.ok(
+        observations.some(
+          (e) => e.name === "skill_manage" && e.phase === "end",
+        ),
+      );
+      await db.tx(async (tx) => {
+        const runRow = await tx.get("bot_runs", id);
+        for (const e of observations) {
+          const { type, ...event } = e;
+          await recordObservation(tx, runRow, event, true);
         }
-        const context = await db.tx(async (tx) =>
-          buildContext(tx, s, await tx.get("bot_runs", id)),
+        await finishRun(tx, id, "completed", null, "云端完成");
+      });
+      const tools = await eventually(async () => {
+        const r = await db.tx((tx) =>
+          tx.rows(
+            "SELECT payload FROM observation_outbox WHERE payload->'body'->'metadata'->>'run_id'=$1 AND payload->'body'->>'name'='Tool: skill_manage'",
+            [id],
+          ),
         );
-        const token = await issueLlmToken(
-          { sub: userId, src: executor, bot, did: deviceId },
-          s,
+        return r.length ? r : false;
+      });
+      assert.equal(tools.length, 1);
+      const generations = await eventually(async () => {
+        const r = await db.tx((tx) =>
+          tx.rows(
+            "SELECT payload FROM observation_outbox WHERE payload->'body'->'metadata'->>'run_id'=$1 AND payload->>'type'='generation-create'",
+            [id],
+          ),
         );
-        if (executor === "cloud") {
-          const response = await runner.inject({
-            method: "POST",
-            url: "/runs",
-            headers: { authorization: `Bearer ${"r".repeat(40)}` },
-            payload: { run: context, base_url: `${base}/llm/v1`, token },
-          });
-          assert.equal(response.statusCode, 200);
-          const events = response.body
-            .trim()
-            .split("\n")
-            .map((x) => JSON.parse(x));
-          const observations = events.filter((e) => e.type === "observation");
-          assert.ok(
-            observations.some(
-              (e) => e.name === "skill_manage" && e.phase === "end",
-            ),
-          );
-          await db.tx(async (tx) => {
-            const run = await tx.get("bot_runs", id);
-            for (const e of observations) {
-              const { type, ...event } = e;
-              await recordObservation(tx, run, event, true);
-            }
-            await finishRun(tx, id, "completed", null, "云端完成");
-          });
-        } else {
-          let delivery = Promise.resolve();
-          const hub = new Hub();
-          const computer = new Executor({
-            libraryRoot: dir.path,
-            agentDir: dir.path,
-            proxyUrl: `${base}/llm/v1`,
-            llmToken: async () => token,
-            activity: () => {},
-            send: (message) => {
-              delivery = delivery.then(() =>
-                handleRunEvent(
-                  db,
-                  s,
-                  hub,
-                  { deviceId, userId, keyVersion:0, send: () => {} } as any,
-                  message,
-                ),
-              );
-            },
-          });
-          await computer.start(context);
-          await delivery;
-          const finished = await db.tx((tx) => tx.get("bot_runs", id));
-          assert.equal(finished.status, "completed", finished.error);
-        }
-        const tools = await eventually(async () => {
-          const r = await db.tx((tx) =>
-            tx.rows(
-              "SELECT payload FROM observation_outbox WHERE payload->'body'->'metadata'->>'run_id'=$1 AND payload->'body'->>'name'='Tool: skill_manage'",
-              [id],
-            ),
-          );
-          return r.length ? r : false;
-        });
-        assert.equal(tools.length, 1);
-        const generations = await eventually(async () => {
-          const r = await db.tx((tx) =>
-            tx.rows(
-              "SELECT payload FROM observation_outbox WHERE payload->'body'->'metadata'->>'run_id'=$1 AND payload->>'type'='generation-create'",
-              [id],
-            ),
-          );
-          return r.length >= 2 ? r : false;
-        });
-        assert.ok(generations.length >= 2);
-      }
+        return r.length >= 2 ? r : false;
+      });
+      assert.ok(generations.length >= 2);
       assert.ok(capturedRequests.some((x) => x.endsWith("/llm/v1/responses")));
     } finally {
       globalThis.fetch = nativeFetch;
@@ -473,7 +425,7 @@ test("desktop/shared agent sources and manifests contain no Langfuse exporter or
   );
   for (const file of manifests) assert.ok(!file.includes("@langfuse/"));
   const files = [
-    "desktop/packages/service/src/executor.ts",
+    "desktop/packages/service/src/node-daemon.ts",
     "packages/agent/src/observations.ts",
     "server/src/runner.ts",
   ];

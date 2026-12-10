@@ -3,7 +3,7 @@ import { ClientUpdater } from './client-updater.js';
 import { hasActiveWork, type UpdatePlatform } from './update-policy.js';
 import { errorInfo, httpErrorInfo } from "@pi-bot/runtime-contracts";
 import { protectWindowsDirectory } from '../../../packages/service/src/windows.js';
-import { app, BrowserWindow, desktopCapturer, ipcMain, shell, dialog, nativeImage, nativeTheme, powerMonitor } from 'electron';
+import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen, shell, dialog, nativeImage, nativeTheme, powerMonitor } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join, basename, dirname } from 'node:path';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
@@ -63,7 +63,61 @@ function applyAppIcon(skin: AppSkin) {
   if (process.platform === 'darwin') app.dock?.setIcon(image);
   if (window && !window.isDestroyed() && process.platform !== 'darwin') window.setIcon(image);
 }
-const client = new ServiceClient(event => { if(event.type==='service.status')diagnostic('service-connection',String(event.connected)); if(event.type==='account')diagnostic('account-connection',event.state.connection);window?.webContents.send('agent:event', event); });
+let takeoverWindow: BrowserWindow | null = null;
+let takeoverState = { active: false, guiActive: false };
+
+function updateTakeoverPill(state: { active: boolean; guiActive: boolean }) {
+  takeoverState = state;
+  const visible = state.active || state.guiActive;
+  const shortcut = 'CommandOrControl+Shift+Escape';
+  if (visible) {
+    if (!globalShortcut.isRegistered(shortcut)) {
+      globalShortcut.register(shortcut, () => {
+        void client.call('setTakeover', { active: !takeoverState.active, reason: '快捷键切换人工接管' }).catch(() => {});
+      });
+    }
+    const label = state.active
+      ? '⏸ 已人工接管暂停桌面控制（按 Cmd/Ctrl+Shift+Esc 恢复）'
+      : '🤖 Pi Bot 正在操作桌面（按 Cmd/Ctrl+Shift+Esc 暂停）';
+    const bg = state.active ? '#7c2d12' : '#111827';
+    const html = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><body style="margin:0;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;user-select:none"><div style="display:flex;align-items:center;justify-content:center;height:36px;padding:0 16px;border-radius:18px;background:${bg};color:#fff;font-size:12px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.3)">${label}</div></body></html>`)}`;
+    if (!takeoverWindow || takeoverWindow.isDestroyed()) {
+      const display = screen.getPrimaryDisplay();
+      const pillWidth = 420;
+      takeoverWindow = new BrowserWindow({
+        width: pillWidth,
+        height: 44,
+        x: Math.round(display.workArea.x + (display.workArea.width - pillWidth) / 2),
+        y: display.workArea.y + 12,
+        frame: false,
+        transparent: true,
+        alwaysOnTop: true,
+        resizable: false,
+        movable: false,
+        focusable: false,
+        skipTaskbar: true,
+        hasShadow: false,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      });
+      takeoverWindow.setIgnoreMouseEvents(true);
+    }
+    void takeoverWindow.loadURL(html);
+    takeoverWindow.showInactive();
+  } else {
+    if (globalShortcut.isRegistered(shortcut)) globalShortcut.unregister(shortcut);
+    if (takeoverWindow && !takeoverWindow.isDestroyed()) {
+      takeoverWindow.close();
+      takeoverWindow = null;
+    }
+  }
+}
+
+const client = new ServiceClient(event => {
+  if (event.type === 'service.status') diagnostic('service-connection', String(event.connected));
+  if (event.type === 'account') diagnostic('account-connection', event.state.connection);
+  if (event.type === 'node.takeover') updateTakeoverPill({ active: event.active, guiActive: event.guiActive });
+  window?.webContents.send('agent:event', event);
+});
 function validSender(event: Electron.IpcMainInvokeEvent) { if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw new Error('不受信任的 IPC 来源'); }
 declare const __PI_BOT_BUILD__: { version: string; buildNumber: number };
 const identity = typeof __PI_BOT_BUILD__ === 'undefined' ? { version: app.getVersion(), buildNumber: 0 } : __PI_BOT_BUILD__;
@@ -94,7 +148,7 @@ async function startBundledService() {
     cwd: root,
     detached: false,
     windowsHide: true,
-    env: { ...process.env, PI_BOT_PARENT_LEASE: '1', PI_BOT_DESKTOP_EXECUTABLE: process.execPath, ...(process.platform === 'darwin' && app.isPackaged ? { PI_BOT_KEYCHAIN_HELPER: join(root, 'keychain') } : {}) },
+    env: { ...process.env, PI_BOT_PARENT_LEASE: '1', PI_BOT_DESKTOP_EXECUTABLE: process.execPath, ...(process.platform === 'darwin' && app.isPackaged ? { PI_BOT_KEYCHAIN_HELPER: join(root, 'keychain'), PI_BOT_COMPUTER_USE_HELPER: join(root, 'computer-use') } : {}) },
     stdio: ['pipe', 'ignore', 'pipe'],
   });
   serviceProcess.stdin?.on('error', () => {});
@@ -223,7 +277,10 @@ else {
   }).catch(() => { dialog.showErrorBox('启动失败', '无法启动 Pi Bot，请查看开发终端'); app.quit(); });
   app.on('before-quit', event => {
     if (quitting) return;
-    quitting = true; client.stop();
+    quitting = true;
+    globalShortcut.unregisterAll();
+    if (takeoverWindow && !takeoverWindow.isDestroyed()) { takeoverWindow.close(); takeoverWindow = null; }
+    client.stop();
     if (serviceProcess && serviceProcess.exitCode === null) {
       event.preventDefault();
       const deadline = setTimeout(() => { serviceProcess?.kill(); app.quit(); }, 10000);

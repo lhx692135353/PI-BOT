@@ -5,7 +5,10 @@ struct SettingsView: View {
     @Environment(AppStore.self) private var store
     @Environment(SkinStore.self) private var skinStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var removing: Device?
+    @State private var hasDeviceSnapshot = false
+    @State private var deviceRefreshError: String?
     @State private var error: String?
     @State private var changing = false
     @State private var pstack: Bool?
@@ -109,15 +112,30 @@ struct SettingsView: View {
                         Text("在 Mac 或 Linux 上安装 Pi Bot，并用同一个账号登录，即可添加执行电脑。").font(.subheadline).foregroundStyle(Palette.muted)
                     }
                     ForEach(active) { device in
-                        HStack {
+                        HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(device.label)
                                 Text("\(device.platformLabel) · \(device.online ? "在线" : "离线")").font(.caption).foregroundStyle(Palette.muted)
+                                let labels = hasDeviceSnapshot ? device.liveCapabilityLabels : []
+                                if !labels.isEmpty {
+                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 4, alignment: .leading)], alignment: .leading, spacing: 4) {
+                                        ForEach(labels, id: \.self) { label in
+                                            Text(label)
+                                                .font(.caption)
+                                                .foregroundStyle(Palette.muted)
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 3)
+                                                .background(Palette.chip, in: Capsule())
+                                        }
+                                    }
+                                    .padding(.top, 4)
+                                }
                             }
                             Spacer()
                             Button("解绑", role: .destructive) { removing = device }.buttonStyle(.borderless)
                         }
                     }
+                    if let deviceRefreshError { Text(deviceRefreshError).foregroundStyle(Palette.danger) }
                     if let error { Text(error).foregroundStyle(Palette.danger) }
                 } header: {
                     Text("执行电脑")
@@ -161,8 +179,25 @@ struct SettingsView: View {
                 skinStore.applyFromServer(prefs.skin)
             } catch is CancellationError {} catch { self.error = errorText(error) }
         }
-        .task {
-            do { try await store.refreshMe() } catch is CancellationError {} catch { self.error = errorText(error) }
+        .task(id: scenePhase) {
+            hasDeviceSnapshot = false
+            guard scenePhase == .active else { return }
+            // Presence events cover connects/disconnects, not feature changes on an open connection.
+            while !Task.isCancelled {
+                do {
+                    try await store.refreshMe()
+                    guard !Task.isCancelled else { return }
+                    hasDeviceSnapshot = true
+                    deviceRefreshError = nil
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    hasDeviceSnapshot = false
+                    deviceRefreshError = errorText(error)
+                }
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            }
         }
     }
 }
@@ -224,7 +259,7 @@ private struct SavedAuthorizationsSection: View {
             ForEach(rules) { rule in
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(rule.targetLabel) · 读取")
+                        Text("\(rule.targetLabel) · \(operationLabel(rule.operation))")
                         Text(rule.resource + (rule.resourceType == "directory" ? "（含子路径）" : "")).font(.subheadline)
                         Text("保存于 \(rule.createdAt)" + (rule.lastUsedAt.map { " · 最近使用 \($0)" } ?? ""))
                             .font(.caption).foregroundStyle(Palette.muted)
@@ -244,10 +279,10 @@ private struct SavedAuthorizationsSection: View {
         } header: {
             Text("已保存授权")
         } footer: {
-            Text("仅当前账号、指定电脑和资源的读取；不包含写入、删除或执行命令。每次使用由服务器验证。")
+            Text("仅当前账号、指定电脑和资源；读、写、执行和桌面操控分别保存，互不包含。每次使用由服务器验证。")
         }
         .task { await refresh() }
-        .alert("撤销读取授权？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { rule in
+        .alert("撤销已保存授权？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { rule in
             Button("撤销", role: .destructive) {
                 busy = true
                 Task {
@@ -264,6 +299,15 @@ private struct SavedAuthorizationsSection: View {
             Button("取消", role: .cancel) {}
         } message: { rule in
             Text("\(rule.targetLabel) · \(rule.resource)\n后续访问将重新确认。")
+        }
+    }
+
+    private func operationLabel(_ value: String) -> String {
+        switch value {
+        case "write": return "写入或修改"
+        case "execute": return "执行命令"
+        case "desktop": return "桌面键鼠操控"
+        default: return "读取"
         }
     }
 

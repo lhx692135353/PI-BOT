@@ -13,22 +13,16 @@ test("the user-provided URL authorizes only its exact origin", () => {
   assert.equal(browserTestOriginInMessage("测试 https://staging.example.test@other.test/a", origin), false);
 });
 
-test("browser-test routing chooses an eligible computer and pins its destination", async () => {
+test("browser routing chooses an eligible computer with unified browser capability and pins its destination", async () => {
   const user = "owner";
   const first = { device_id: "11111111-1111-4111-8111-111111111111", label: "Work Mac" };
   const second = { device_id: "22222222-2222-4222-8222-222222222222", label: "Home PC" };
   const lan = "https://test.example";
   const loopback = "http://localhost:3000";
-  const origins = new Map([[first.device_id, new Set([lan, loopback])], [second.device_id, new Set([lan, loopback])]]);
   const hub = new Hub();
   const attach = ({ device_id }: typeof first) => {
     const conn: DeviceConnection = {
-      userId: user, deviceId: device_id, capabilities: ["browser-test"], close() {},
-      send(message) {
-        if (message.type !== "rpc") return;
-        assert.equal(message.method, "browser-test.preflight");
-        hub.resolveRpc(device_id, { id: message.id, ok: true, result: { available: origins.get(device_id)?.has(message.params.origin) } });
-      },
+      userId: user, deviceId: device_id, capabilities: ["browser"], close() {}, send() {},
     };
     hub.attach(conn);
     return conn;
@@ -40,37 +34,34 @@ test("browser-test routing chooses an eligible computer and pins its destination
   const route = (source: Row, origin = lan, deviceId?: string, resources?: {target: string}[]) =>
     browserTestRouting(tx, undefined, hub, user, source, { browser_test_origin: origin, device_id: deviceId, resources, requirements: ["browser"] });
   const current = attach(first);
-  await assert.rejects(route({}), /请确认测试项目/);
+  await assert.rejects(route({}), /请确认测试所在的电脑节点/);
   attach(second);
-  await assert.rejects(route({}), /请确认测试项目/);
+  await assert.rejects(route({}), /请确认测试所在的电脑节点/);
   const pinned = await route({ source_device_id: first.device_id }, loopback, first.device_id);
   assert.equal(pinned.execution, "device");
   assert.equal(pinned.device_id, first.device_id);
-  assert.deepEqual(pinned.requirements, ["browser-test"]);
+  assert.deepEqual(pinned.requirements, ["browser"]);
   assert.equal((await route({}, loopback, undefined, [{target: `device:${second.device_id}`}])).device_id, second.device_id);
-  await assert.rejects(route({}, loopback, first.device_id, [{target: `device:${second.device_id}`}]), /项目所在电脑不同/);
   hub.detach(current);
-  await assert.rejects(route({ source_device_id: first.device_id }, loopback), /请确认测试项目/);
-  await assert.rejects(route({ source_device_id: first.device_id }), /请确认测试项目/);
+  await assert.rejects(route({ source_device_id: first.device_id }, loopback), /请确认测试所在的电脑节点/);
   await assert.rejects(resolveTaskTarget(tx, undefined, hub, user, "tester", pinned), /电脑已离线/);
-  await assert.rejects(resolveTaskTarget(tx, undefined, hub, user, "tester", { ...pinned, execution: "remote" }), /已选定的用户电脑/);
 });
 
-test("Electron tests choose a capable desktop and keep local targets pinned", async () => {
+test("Electron routing pins local targets and checks shell capability on the unified node", async () => {
   const a = { device_id: "11111111-1111-4111-8111-111111111111", label: "Mac" };
   const b = { device_id: "22222222-2222-4222-8222-222222222222", label: "Windows" };
   const user = "owner";
   const hub = new Hub();
   const tx = { rows: async () => [a, b], one: async () => ({ exists: true }) } as unknown as Tx;
-  const connect = (device: typeof a, builtIn = false) => hub.attach({
+  const connect = (device: typeof a, withShell = true) => hub.attach({
     userId: user, deviceId: device.device_id,
-    capabilities: ["electron-test-v1", ...(builtIn ? ["pibot-electron-test-v1"] : [])],
+    capabilities: withShell ? ["files", "shell"] : ["files"],
     send() {}, close() {},
   });
   connect(a, true);
-  connect(b);
+  connect(b, false);
   const app = { electron_test: { app: "electron" as const, executable: "test-app" } };
-  await assert.rejects(electronTestRouting(tx, hub, user, {}, app), /请确认应用/);
+  await assert.rejects(electronTestRouting(tx, hub, user, {}, app), /请确认应用所在的电脑/);
   const generic = await electronTestRouting(tx, hub, user, { source_device_id: b.device_id }, {...app,device_id:b.device_id});
   assert.equal(generic.device_id, b.device_id);
   const builtIn = await electronTestRouting(tx, hub, user, {}, { electron_test: { app: "pibot" },device_id:a.device_id });
@@ -79,5 +70,5 @@ test("Electron tests choose a capable desktop and keep local targets pinned", as
   const pinned = await electronTestRouting(tx, hub, user, {}, { ...app, resources: [{ target: `device:${a.device_id}` }] });
   assert.equal(pinned.device_id, a.device_id);
   await assert.rejects(electronTestRouting(tx, hub, user, {}, { ...app, execution: "remote" }), /用户电脑/);
-  await assert.rejects(resolveTaskTarget(tx, undefined, hub, user, "test", { ...builtIn, device_id: b.device_id }), /pibot-electron-test-v1/);
+  await assert.rejects(resolveTaskTarget(tx, undefined, hub, user, "test", { ...builtIn, device_id: b.device_id }), /shell/);
 });

@@ -7,6 +7,20 @@ func message(_ id: String, _ seq: Int, status: String = "completed", content: St
 }
 
 final class DomainTests: XCTestCase {
+    func testDeviceLabelsRequireCurrentFeaturesAndAnActiveConnection() throws {
+        for payload in [
+            #"{"id":"d1","label":"Mac","online":true,"capabilities":{"phone":true,"files":true}}"#,
+            #"{"id":"d1","label":"Mac","online":true,"features":["files"],"last_seen_at":"2026-10-11T08:00:00Z"}"#,
+            #"{"id":"d1","label":"Mac","online":true,"capabilities":null}"#,
+        ] {
+            let device = try JSONDecoder().decode(Device.self, from: Data(payload.utf8))
+            XCTAssertTrue(device.capabilities.isEmpty)
+            XCTAssertTrue(device.liveCapabilityLabels.isEmpty)
+        }
+        XCTAssertTrue(Device(id: "d1", label: "Mac", capabilities: ["phone"]).liveCapabilityLabels.isEmpty)
+        XCTAssertTrue(Device(id: "d1", label: "Mac", capabilities: ["phone"], revokedAt: "now", online: true).liveCapabilityLabels.isEmpty)
+    }
+
     func testTimelineMergesByIdInSeqOrder() {
         let t = Timeline().merge([message("c", 3), message("d", 4)], hasMore: true)
         XCTAssertTrue(t.loaded && t.hasMore)

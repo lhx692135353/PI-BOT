@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { SavedAuthorization, AuthorizationLog } from '../../../packages/protocol/src/index.js';
 import { call, errorText } from './bridge.js';
 
-const operationName = (op: string) => ({read:'读取',write:'写入或修改',execute:'执行命令'}[op] ?? op);
+const operationName = (op: string) => ({read:'读取',write:'写入或修改',execute:'执行命令',desktop:'桌面键鼠操控'}[op] ?? op);
 const actions: Record<string,string> = {grant:'保存授权',allow_once:'仅本次允许',reject:'拒绝',use:'使用授权',revoke:'撤销授权'};
 export function SavedAuthorizations() {
   const [rules,setRules] = useState<SavedAuthorization[]>([]);

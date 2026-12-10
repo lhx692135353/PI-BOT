@@ -301,6 +301,7 @@ button.menu-backdrop:hover { background: transparent; }
 .task-activity { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding: 8px 2px 14px; }
 
 .device-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--line,#ddd); }
+.device-capabilities { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .device-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .device-actions { display: flex; flex-shrink: 0; gap: 2px; align-items: center; }
 .backdrop.phone-backdrop { z-index: 30; }

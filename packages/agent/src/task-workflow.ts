@@ -14,7 +14,7 @@ export interface TaskWorkflowOptions {
 const result = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 const codePath = /(?:\.(?:[cm]?[jt]sx?|py|rs|go|swift|kt|java|cs|rb|c|cc|cpp|h|hpp|sql|vue|svelte|gradle)|(?:^|[/\\])(?:package\.json|Cargo\.toml|go\.mod|Dockerfile|Makefile))$/i;
 export const reviewTools = new Set(["list_files", "read_file", "search_files"]);
-const mutable = new Set(["run_command", "edit_file", "write_file", "file_fetch"]);
+const mutable = new Set(["run_command", "command_exec", "coding_cli", "edit_file", "write_file", "file_fetch", "file_transfer"]);
 const developmentCommand = /(?:^|[\s;/|&])(?:apply_patch|tsc|tsx|gradle(?:w)?|xcodebuild|cargo|npm|pnpm|yarn|bun|pytest|npx|eslint|vitest|jest)\b/i;
 
 // Adapted from pstack-claude, commit a12b04786023e762f12f5de7bb5fafb8c23f8c36.

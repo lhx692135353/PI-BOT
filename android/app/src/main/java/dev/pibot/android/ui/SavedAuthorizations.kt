@@ -31,7 +31,7 @@ fun SavedAuthorizations(repository: PiBotRepository) {
         error?.let { Text(it, color = Danger) }
         if (!busy && error == null && rules.isEmpty()) Text("暂无已保存授权。", color = Muted)
         rules.forEach { rule ->
-            Text("${rule.targetLabel} · ${when(rule.operation) { "write" -> "写入或修改"; "execute" -> "执行命令"; else -> "读取" }}")
+            Text("${rule.targetLabel} · ${when(rule.operation) { "write" -> "写入或修改"; "execute" -> "执行命令"; "desktop" -> "桌面键鼠操控"; else -> "读取" }}")
             Text(rule.resource + if (rule.resourceType == "directory") "（含子路径）" else "")
             Text("保存于 ${rule.createdAt}" + (rule.lastUsedAt?.let { " · 最近使用 $it" } ?: ""), color = Muted)
             TextButton(enabled = !busy, onClick = { removing = rule }) { Text("撤销", color = Danger) }

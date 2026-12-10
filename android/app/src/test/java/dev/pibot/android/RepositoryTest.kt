@@ -13,6 +13,7 @@ import dev.pibot.android.data.TimelineStore
 import dev.pibot.android.domain.Timeline
 import dev.pibot.android.data.errorMessage
 import dev.pibot.android.face.Avatar
+import dev.pibot.android.ui.liveDeviceCapabilityLabels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -413,13 +414,53 @@ class RepositoryTest {
     }
 
     @Test
-    fun botEditsAlwaysSendTheModelSoItCanBeCleared() = runBlocking {
+    fun deviceLabelsFollowTheServerConnectionFeaturesAndClearOnDisconnect() = runBlocking {
         login()
+        val device = """"id":"d1","label":"办公电脑","platform":"darwin","last_seen_at":"2026-10-11T08:00:00Z","revoked_at":null"""
+        val features = """"capabilities":["phone","shell","files","browser","desktop","session-shell-v1","coding-cli:codex","coding-cli:cursor","coding-cli:claude","preflight-v1","shell"]"""
+        respond(200, """{"user":$USER,"devices":[{$device,"online":true,$features}]}""")
+        repo.refreshMe()
+        assertEquals("/pibot/me", server.takeRequest().requestUrl!!.encodedPath)
+        val connected = repo.devices.value.single()
+        assertEquals(
+            listOf("文件", "命令执行", "终端会话", "浏览器", "桌面", "Codex CLI", "Cursor CLI", "Claude CLI", "手机控制"),
+            liveDeviceCapabilityLabels(connected),
+        )
+        assertTrue(liveDeviceCapabilityLabels(connected.copy(revokedAt = "2026-10-11T08:00:00Z")).isEmpty())
+
+        respond(200, """{"bots":[],"devices":[{$device,"online":true,"capabilities":["browser"]}]}""")
+        repo.refreshBots()
+        assertEquals("/pibot/bots", server.takeRequest().requestUrl!!.encodedPath)
+        assertEquals(listOf("浏览器"), liveDeviceCapabilityLabels(repo.devices.value.single()))
+
+        respond(200, """{"user":$USER,"devices":[{$device,"online":false,$features}]}""")
+        repo.refreshMe()
+        server.takeRequest()
+        assertTrue(liveDeviceCapabilityLabels(repo.devices.value.single()).isEmpty())
+
+        respond(200, """{"user":$USER,"devices":[{$device,"online":true,"phone_enabled":true}]}""")
+        repo.refreshMe()
+        server.takeRequest()
+        assertTrue(liveDeviceCapabilityLabels(repo.devices.value.single()).isEmpty())
+    }
+
+    @Test
+    fun botCreateAndEditSendModelButNoRuntimeSelection() = runBlocking {
+        login()
+        val input = BotInput("研究助理", "", null, Avatar("cloud", "mint", "dark"))
         respond(200, BOT)
-        repo.updateBot("b1", BotInput("研究助理", "", null, Avatar("cloud", "mint", "dark"), "d2"))
+        repo.createBot(input)
+        val create = server.takeRequest()
+        assertEquals("POST", create.method)
+        val created = Json.parseToJsonElement(create.body.readUtf8()).jsonObject
+        assertFalse(created.containsKey("runtime"))
+
+        respond(200, BOT)
+        repo.updateBot("b1", input.copy(executionDeviceId = "d2"))
         val request = server.takeRequest()
         assertEquals("PATCH", request.method)
         val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+        assertFalse(body.containsKey("runtime"))
         assertTrue(body.containsKey("model_id"))
         assertEquals("d2", body["execution_device_id"]!!.jsonPrimitive.content)
         assertEquals("cloud", body["avatar"]!!.jsonObject["shape"]!!.jsonPrimitive.content)

@@ -188,7 +188,8 @@ struct ApprovalCard: View {
         VStack(alignment: .leading, spacing: 8) {
             let login = approval.kind == "browser_login"
             let browser = login || approval.kind == "browser_access"
-            Text(login ? "测试暂停，等待你登录" : browser ? "浏览器测试需要访问站点" : "想访问资料库以外的位置").fontWeight(.semibold)
+            let desktop = approval.kind == "desktop_access"
+            Text(desktop ? "想操控电脑桌面（Computer Use）" : login ? "测试暂停，等待你登录" : browser ? "浏览器等待你完成操作或授权" : "想访问资料库以外的位置").fontWeight(.semibold)
             Text(approval.path)
                 .font(.system(size: 13, design: .monospaced))
                 .textSelection(.enabled)

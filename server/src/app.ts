@@ -21,9 +21,9 @@ import { migrate } from "./migrate.js";
 import { device, isSigned, llmCaller, passwordHash, user } from "./security.js";
 import { settings, type Settings } from "./config.js";
 import { Hub } from "./hub.js";
+import { NodeGateway } from "./nodes/gateway.js";
 import { routes, type Context, type Route } from "./routes.js";
 import { sockets } from "./sockets.js";
-import { failOrphanedDeviceRuns } from "./runs.js";
 import { WebSearch } from "./search.js";
 import { AgentDispatcher } from "./agents.js";
 import { VoiceHub } from "./voice.js";
@@ -117,7 +117,6 @@ export async function createApp(
   db.pushEnabled = !!s.fcmProjectId;
   await migrate(db);
   await bootstrapAdmin(db, s);
-  await failOrphanedDeviceRuns(db);
   const app = Fastify({ logger: false, bodyLimit: 16 * 1024 * 1024 });
   const documentCleanup=setInterval(()=>{void db.tx(pruneDocuments).catch(()=>{});},60000);documentCleanup.unref();
   app.addHook('onClose',async()=>{clearInterval(documentCleanup);});
@@ -139,6 +138,7 @@ export async function createApp(
   });
 
   const remote = remoteFactory(db,s);
+  const nodes = new NodeGateway(db, s, hub, remote);
   hub.prepareRemote = async userId => {
     const env = await db.tx(tx => ensureEnvironment(tx,s,userId));
     await remote.connect(env);
@@ -168,7 +168,7 @@ export async function createApp(
         for (const [k, v] of Object.entries(params))
           if (k === "id" && !/^[0-9a-f-]{36}$/i.test(v)) fail(404, "记录不存在");
         const after: (() => unknown)[] = [];
-        const base = { db, s, hub, webSearch, remote, pushConfig, query, params, req, reply, after: (fn: () => unknown) => void after.push(fn) };
+        const base = { db, s, hub, webSearch, remote, nodes, pushConfig, query, params, req, reply, after: (fn: () => unknown) => void after.push(fn) };
         let result: unknown;
         if (route.tx === false) {
           const who = await db.tx((tx) => authenticate(tx, route, req, raw, s));
@@ -206,7 +206,7 @@ export async function createApp(
     const presence: Record<string, { online: boolean; capabilities: string[] }> = {};
     for (const d of devices) {
       const conn = hub.device(userId, d.device_id);
-      presence[d.device_id] = { online: !!conn, capabilities: conn?.capabilities ?? [] };
+      presence[d.device_id] = { online: !!conn && !conn.legacyProtocol, capabilities: conn?.capabilities ?? [] };
     }
     return { presence };
   });
@@ -275,7 +275,7 @@ export async function createApp(
   // onClose runs in reverse registration order; stop sends before sockets close the database.
   app.addHook("onClose", async () => { await push?.stop(); });
   push?.start();
-  return Object.assign(app, { hub, db, remote });
+  return Object.assign(app, { hub, db, remote, nodes });
 }
 
 export function openapi() {
@@ -318,7 +318,7 @@ export function openapi() {
     components: {
       securitySchemes: {
         UserBearer: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
-        LlmBearer: { type: "http", scheme: "bearer", description: "POST /device/llm-token 签发的短期模型代理令牌" },
+        LlmBearer: { type: "http", scheme: "bearer", description: "云端 Worker 为单次运行签发的短期内部智能体代理令牌" },
         DeviceSignature: {
           type: "apiKey", in: "header", name: "x-pibot-signature",
           description: "Ed25519 签名 `${timestamp}.${nonce}.${METHOD}.${path}.${sha256(body)}`，配合 x-pibot-device-id / x-pibot-timestamp / x-pibot-nonce",

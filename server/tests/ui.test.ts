@@ -1,6 +1,6 @@
 import { insertRun, finishRun } from "../src/bots.js";
 import { createTask, AgentDispatcher } from "../src/agents.js";
-import { dispatchDevice } from "../src/runs.js";
+import { NODE_PROTOCOL_VERSION } from "@pi-bot/runtime-contracts";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -287,10 +287,10 @@ test('template instance paths are scoped and canonicalized by the message action
   await worker.runOnce();
 });
 
-test("device task A2UI stays private until the cloud publishes the completed report",{skip},async()=>{
+test("device-targeted background task A2UI stays private until the cloud publishes the completed report",{skip},async()=>{
   const keys=deviceKeys(),reg=await api("POST","/devices/register",{public_key:keys.publicKey,label:"UI test computer"});keys.setId(reg.json.device.id);
   const computer=socket(base.replace("http","ws")+"/ws/device",keys.headers("GET","/ws/device"));await computer.next(m=>m.type==='hello');
-  computer.send({type:'capabilities',features:['files','shell']});
+  computer.send({type:'node_hello',protocol:NODE_PROTOCOL_VERSION,platform:'darwin',features:['files','shell']});
   const user=(await api('GET','/me')).json.user;
   await eventually(()=>(app as any).hub.device(user.id,reg.json.device.id)?.capabilities?.includes('shell'));
   try {
@@ -300,14 +300,17 @@ test("device task A2UI stays private until the cloud publishes the completed rep
       const task=await createTask(tx,(app as any).hub,user.id,{sub:user.id,src:'cloud',bot:botId},{run_id:parent.run_id,kind:'background',task:'show UI',execution:'device',device_id:reg.json.device.id,wait:false},settings({PI_BOT_LOCAL_WORK_ROOT:"/pibot-test-workspaces",PI_BOT_REMOTE_BACKEND:"none",PI_BOT_DATABASE_URL:TEST_DB,PI_BOT_JWT_SECRET:"j".repeat(40)}));
       await finishRun(tx,parent.run_id,'completed',null,'已安排');return task;
     });
+    assert.equal(task.run!.executor,'cloud');
+    assert.equal(task.run!.default_target,`device:${reg.json.device.id}`);
     const config=settings({PI_BOT_LOCAL_WORK_ROOT:"/pibot-test-workspaces",PI_BOT_REMOTE_BACKEND:"none",PI_BOT_DATABASE_URL:TEST_DB,PI_BOT_JWT_SECRET:'j'.repeat(40)});
-    await dispatchDevice(db,config,(app as any).hub,task.run!.run_id);
-    const job=(await computer.next(m=>m.type==='run' && m.run.run_id===task.run!.run_id)).run;
-    computer.send({type:'run_event',run_id:job.run_id,event:{kind:'ui',messages:EXAMPLE}});
-    await eventually(async()=> (await db.tx(tx=>tx.get('bot_messages',task.run!.assistant_message_id))).ui?.revision===1);
-    assert.ok(!(await api('GET',`/bots/${botId}/messages`)).json.messages.some((m:any)=>m.run_id===job.run_id));
-    computer.send({type:'run_event',run_id:job.run_id,event:{kind:'done',state:'completed',text:'已展示'}});
-    await eventually(async()=> (await db.tx(tx=>tx.get('bot_runs',job.run_id))).status==='completed');
+    await db.tx(async tx=>{
+      await tx.update('bot_runs',task.run!.run_id,{status:'running'});
+      await tx.update('bot_messages',task.run!.assistant_message_id,{status:'running'});
+      await recordUi(tx,task.run!,EXAMPLE);
+    });
+    assert.equal((await db.tx(tx=>tx.get('bot_messages',task.run!.assistant_message_id))).ui?.revision,1);
+    assert.ok(!(await api('GET',`/bots/${botId}/messages`)).json.messages.some((m:any)=>m.run_id===task.run!.run_id));
+    await db.tx(tx=>finishRun(tx,task.run!.run_id,'completed',null,'已展示'));
     await new AgentDispatcher(db,config,(app as any).hub).once();await worker.runOnce();
     const reply=await eventually(async()=> (await api('GET',`/bots/${botId}/messages`)).json.messages.find((m:any)=>m.task_id===task.task.id && m.ui));
     assert.equal(reply.ui.revision,1);assert.equal(reply.executor,'cloud');assert.equal(reply.status,'completed');
