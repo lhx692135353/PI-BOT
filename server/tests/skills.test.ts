@@ -105,7 +105,7 @@ test("version conflicts serialize concurrent writes and deleted skills can be re
   assert.equal((await skill({ action: "list" })).json.skills[0].version, 6);
 });
 
-test("only a live owned run with the matching executor and device can manage skills", { skip }, async () => {
+test("only a live owned cloud run can manage skills", { skip }, async () => {
   assert.equal((await skill({ action: "list" }, await token({ bot: otherBot }))).status, 404);
   assert.equal((await skill({ action: "list" }, await token({ src: "memory" }))).status, 404);
   assert.equal((await skill({ action: "list" }, await token({ bot: undefined }))).status, 403);
@@ -116,8 +116,6 @@ test("only a live owned run with the matching executor and device can manage ski
   const deviceId = device.json.device.id;
   await db.tx(tx => tx.rows("UPDATE bot_runs SET executor='device', device_id=$2 WHERE run_id=$1", [runId, deviceId]));
   assert.equal((await skill({ action: "list" }, await token())).status, 404);
-  assert.equal((await skill({ action: "list" }, await token({ src: "device", did: randomUUID() }))).status, 401);
-  assert.equal((await skill({ action: "list" }, await token({ src: "device", did: deviceId }))).status, 200);
   await db.tx(tx => tx.rows("UPDATE bot_runs SET executor='cloud', device_id=NULL, cancel_requested=true WHERE run_id=$1", [runId]));
   assert.equal((await skill({ action: "list" })).status, 404);
   await db.tx(async tx => { await finishRun(tx, runId, "cancelled", null); });

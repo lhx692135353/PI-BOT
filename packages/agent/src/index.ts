@@ -33,11 +33,6 @@ import { contextBudgetExtension } from "./context-budget.js";
 import { reviewTools, superviseTask } from "./task-workflow.js";
 export type { Observation } from "./observations.js";
 export { textTokens, clipText } from "./context-budget.js";
-export {
-  chooseRoute, decideFromScores, fallbackInput, matchUserPick, routeState, systemOneBody, wantsNewSession,
-  scoresFromFallbackText, scoresFromSystemOne,
-  type RouteDecision, type RouteState, type SessionCard,
-} from "./cli-router.js";
 
 /**
  * A model reachable through the Pi Bot model proxy. `modelId` is the Pi Bot
@@ -220,9 +215,9 @@ export class PiAgent implements AgentHandle {
           id: String(e.toolCallId ?? e.toolName),
           name: e.toolName,
           state: e.isError ? "failed" : "completed",
-          observed_path: filePaths.get(String(e.toolCallId)),
+          observed_path: e.result?.details?.observed_path ?? filePaths.get(String(e.toolCallId)),
           resource_id: e.result?.details?.task?.id ?? e.result?.details?.artifact?.id ?? e.result?.details?.id,
-          target_id: e.result?.details?.task?.agent?.id ?? e.result?.details?.agent?.id,
+          target_id: e.result?.details?.target ?? e.result?.details?.task?.agent?.id ?? e.result?.details?.agent?.id,
         });
       if (event.type === "message_update" && event.assistantMessageEvent.type === "toolcall_delta") {
         const update = event.assistantMessageEvent;
@@ -504,6 +499,7 @@ export const createBotAgent: AgentFactory = async (o) => {
 };
 
 export {remoteTools} from "./remote.js";
+export {nodeTools, type NodeToolsOptions} from "./nodes.js";
 
 export {documentTools} from './documents/tools.js';
 export { imageGenerationTools } from './image-generation.js';

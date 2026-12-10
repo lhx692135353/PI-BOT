@@ -35,6 +35,8 @@ data class Device(
     val id: String,
     val label: String,
     val platform: String = "darwin",
+    // The server flattens the current device connection's advertised features into this array.
+    val capabilities: List<String> = emptyList(),
     @SerialName("revoked_at") val revokedAt: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     val online: Boolean = false,

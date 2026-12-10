@@ -5,12 +5,12 @@ import { imageTaskFields } from "./image-source.js";
 import { imageGenerationRoutes } from "./image-generation-routes.js";
 import { endpointExperience, resolveExperienceConflict } from './endpoint-experience.js';
 import {documentRoutes,readableDocument} from './documents.js';
-import { isCliRuntime } from "./cli.js";
-import { saveCliSession } from "./cli-sessions.js";
 import { routingFields } from "./targets.js";
 import { authorizationRoutes } from './authorizations.js';
 import { reportRoutes, messageAttachments } from "./reports.js";
 import { conversation } from "./task-conversation.js";
+import { nodeRoutes } from './nodes/routes.js';
+import type { NodeGateway } from './nodes/gateway.js';
 import { remoteRoutes } from './remote/routes.js';
 import type {RemoteService} from './remote/service.js';
 import { phoneRoutes } from './phone-routes.js';
@@ -21,13 +21,11 @@ import { z } from "zod";
 import { ATTACHMENT_LIMIT_HINT, MAX_MESSAGE_ATTACHMENTS, withinAttachmentLimit, type ChatImage } from '@pi-bot/agent/images';
 import { imagesSchema } from './images.js';
 import { composioGateway, composioPublic, composioResult, composioSaveBody, saveComposio } from "./composio.js";
-import { jevCredentials, jevPublic, jevSaveBody, probeJev, saveJev } from "./jev.js";
 import { fail, type Database, type Row, type Tx } from "./db.js";
 import type { Settings } from "./config.js";
 import type { Hub } from "./hub.js";
 import {
   decodeBase64,
-  issueLlmToken,
   issueToken,
   issueRecordingTicket,
   issueVoiceTicket,
@@ -50,12 +48,12 @@ import {
   runOut,
   updateBot,
 } from "./bots.js";
-import { cancelRun, decideApproval, dispatchDevice, failDeviceRuns } from "./runs.js";
+import { cancelRun, decideApproval } from "./runs.js";
 import { cancelTask, createTask, readTask, reportLater, TERMINAL, listTasks, messageTask, callerRun } from "./agents.js";
 import { registerDevice, deviceOut, deviceList, deviceStatus, cloudComputer, libraryFileId } from './devices.js';
 import { ensureEnvironment } from './remote/environments.js';
 import { posix } from 'node:path';
-import { complete, findModel, proxyResponses, proxySystemOne, recordUsage } from "./llm.js";
+import { complete, findModel, proxyResponses, recordUsage } from "./llm.js";
 import { effectiveModelCapabilities, listCatalog, providerBase } from "./providers.js";
 import type { WebSearch } from "./search.js";
 import { manageSkill, skillRequest } from "./skills.js";
@@ -73,6 +71,7 @@ export interface Context {
   hub: Hub;
   webSearch: WebSearch;
   remote: RemoteService;
+  nodes: NodeGateway;
   pushConfig?: AndroidPushConfig;
   user: Row;
   device?: Row;
@@ -236,9 +235,10 @@ export const routes: Route[] = [
   ...documentRoutes,
   {method:"GET",path:"/bots/:id/files/sources",auth:"actor",tag:"files",summary:"资料库的可选文件来源",tx:false,handler:fileSources},
   ...phoneRoutes,
+  ...nodeRoutes,
   ...remoteRoutes,
   {method:"POST",path:"/agent/automations/effect",auth:"llm",tag:"agents",summary:"目标检查操作日志",internal:true,
-    body:z.object({run_id:uuid,tool_call_id:z.string().min(1).max(200),phase:z.enum(["start","end"]),confirmed:z.boolean().optional(),tool_name:z.enum(["write_file","edit_file","run_command"]).optional(),summary:z.string().max(2000).optional(),result:z.string().max(4000).optional()}).strict(),
+    body:z.object({run_id:uuid,tool_call_id:z.string().min(1).max(200),phase:z.enum(["start","end"]),confirmed:z.boolean().optional(),tool_name:z.string().max(80).optional(),summary:z.string().max(2000).optional(),result:z.string().max(4000).optional()}).strict(),
     handler:async({tx,user,llm,body})=>recordAutomationEffect(tx,user.user_id,llm!,body)},
   { method:"POST",path:"/agent/automations",auth:"llm",tag:"agents",summary:"管理目标",internal:true,body:goalRequest,
     handler:async({tx,s,hub,user,llm,body})=>manageGoals(tx,user.user_id,llm!,body,undefined,s,hub) },
@@ -250,22 +250,6 @@ export const routes: Route[] = [
       : db.tx(tx=>manageMemory(tx,user.user_id,llm!,body))},
   {method:"POST",path:"/agent/history/search",auth:"llm",tag:"memory",summary:"检索当前 Bot 历史",internal:true,
     body:z.object({run_id:uuid,query:z.string().max(200)}).strict(),handler:async({tx,user,llm,body})=>searchHistory(tx,user.user_id,llm!,body.run_id,body.query)},
-  {
-    method: "POST", path: "/agent/cli-sessions", auth: "llm", tag: "agents", summary: "保存本机 CLI 会话索引",
-    body: z.object({
-      run_id: uuid,
-      session_id: uuid.optional(),
-      engine_session_id: z.string().trim().min(1).max(200),
-      title: z.string().max(80).optional(),
-      summary: z.string().max(500).default(""),
-      last_user_text: z.string().max(500).default(""),
-    }),
-    handler: async ({ tx, user, llm, body }) => {
-      const run = await callerRun(tx, user.user_id, llm!, body.run_id);
-      const saved = await saveCliSession(tx, run, body);
-      return { id: saved.session_id, engine_session_id: saved.engine_session_id, title: saved.title };
-    },
-  },
   {method:"POST",path:"/agent/directory",auth:"llm",tag:"agents",summary:"搜索协作者知识目录",internal:true,
     body:z.object({run_id:uuid,query:z.string().max(200).default("")}).strict(),handler:async({tx,user,llm,body})=>{
       const run=await callerRun(tx,user.user_id,llm!,body.run_id);return {agents:await directory(tx,user.user_id,run.bot_id,body.query)};}},
@@ -296,7 +280,7 @@ export const routes: Route[] = [
   },
   {method:"POST",path:"/agent/tasks/resume",auth:"llm",tag:"agents",summary:"用户要求后续接已结束任务",internal:true,
     body:z.object({run_id:uuid,task_id:uuid,request_id:z.string().min(1).max(200),text:z.string().max(8000).optional()}).strict(),
-    handler:async({tx,db,s,hub,user,llm,body,after})=>{const r=await resumeTask(tx,hub,user.user_id,llm!,body,s);if(r.run?.executor==="device") after(()=>dispatchDevice(db,s,hub,r.run!.run_id));return r.task;}},
+    handler:async({tx,s,hub,user,llm,body})=>{const r=await resumeTask(tx,hub,user.user_id,llm!,body,s);return r.task;}},
   {
     method: "POST", path: "/agent/skills", auth: "llm", tag: "skills", summary: "智能体私有能力管理",
     internal: true,
@@ -372,9 +356,8 @@ export const routes: Route[] = [
       task: z.string().trim().min(1).max(8000),
       wait: z.boolean().default(true),
     }),
-    handler: async ({ db, tx, s, hub, user, llm, body, after }) => {
-      const { task, run } = await createTask(tx, hub, user.user_id, llm!, body, s);
-      if (run?.executor === "device") after(() => dispatchDevice(db, s, hub, run.run_id));
+    handler: async ({ tx, s, hub, user, llm, body }) => {
+      const { task } = await createTask(tx, hub, user.user_id, llm!, body, s);
       return task;
     },
   },
@@ -500,7 +483,7 @@ export const routes: Route[] = [
       }
       const result = await registerDevice(tx,user.user_id,body);
       after(async () => {
-        if (result.rebound) { hub.kick(result.device.device_id); await failDeviceRuns(db,result.device.device_id,'设备密钥已轮换',false); }
+        if (result.rebound) hub.kick(result.device.device_id);
         hub.publish(user.user_id, {type:'bots'});
       });
       return { device: deviceOut(result.device, false), user: userOut(user), rebound:result.rebound, notice:result.notice };
@@ -518,27 +501,19 @@ export const routes: Route[] = [
       const d = await tx.one("UPDATE devices SET concurrency_limit=$3 WHERE device_id=$1 AND user_id=$2 AND revoked_at IS NULL RETURNING *", [params.id,user.user_id,body.concurrency_limit]);
       if (!d) return fail(404,'设备不存在');
       after(() => { hub.publish(user.user_id,{type:'bots'}); });
-      return deviceOut(d,!!hub.device(user.user_id,params.id));
+      const conn = hub.device(user.user_id, params.id);
+      return deviceOut(d, !!conn && !conn.legacyProtocol, conn?.capabilities ?? []);
     },
   },
   {
     method: 'POST', path: '/devices/:id/revoke', auth: 'actor', tag: 'device', summary: '解绑自己的执行电脑',
-    handler: async ({tx,db,hub,user,params,after}) => {
+    handler: async ({tx,hub,user,params,after}) => {
       const d = await tx.one('SELECT * FROM devices WHERE device_id=$1 AND user_id=$2 FOR UPDATE',[params.id,user.user_id]);
       if (!d) fail(404,'设备不存在');
       const updated = await tx.update('devices',params.id,{revoked_at:new Date()});
-      after(async () => { hub.kick(params.id); await failDeviceRuns(db,params.id,'执行电脑已解绑',false); hub.publish(user.user_id,{type:'bots'}); });
+      after(async () => { hub.kick(params.id); hub.publish(user.user_id,{type:'bots'}); });
       return deviceOut(updated,false);
     },
-  },
-  {
-    method: "POST", path: "/device/llm-token", auth: "device", tag: "device", summary: "电脑换取访问模型代理的短期令牌",
-    body: z.object({ bot_id: uuid.optional() }),
-    handler: async ({ s, user, device, body }) => ({
-      token: await issueLlmToken({ sub: user.user_id, src: "device", did: device!.device_id, kv:device!.key_version, bot: body.bot_id }, s),
-      expires_in: s.llmTokenTtl,
-      base_path: "/llm/v1",
-    }),
   },
   {
     method: "GET", path: "/models", auth: "actor", tag: "bots", summary: "可选模型（管理员配置）",
@@ -559,8 +534,8 @@ export const routes: Route[] = [
   },
   {
     method: "POST", path: "/bots", auth: "actor", tag: "bots", summary: "新建 Bot", body: botInput,
-    handler: async ({ tx, user, device, body }) => {
-      const b = await createBot(tx, user.user_id, body, device?.device_id);
+    handler: async ({ tx, user, body }) => {
+      const b = await createBot(tx, user.user_id, body);
       await tx.notify({ user_id: user.user_id, bot_id: b.bot_id });
       return botOut(tx, b);
     },
@@ -640,7 +615,6 @@ export const routes: Route[] = [
     body:z.object({client:z.enum(["desktop","android","ios"]).optional()}),
     handler: async ({ tx, s, user, device, params, body }) => {
       const bot = await ownBot(tx, user.user_id, params.id);
-      if (isCliRuntime(bot.runtime)) fail(422, "本机 CLI 智能体不支持语音通话");
       return { ticket: await issueVoiceTicket(user.user_id, bot.bot_id, s,{client:device?"desktop":body.client??"legacy",deviceId:device?.device_id,keyVersion:device?.key_version}), expires_in: 60 };
     },
   },
@@ -663,11 +637,9 @@ export const routes: Route[] = [
   {
     method: "POST", path: "/bots/:id/messages", auth: "actor", tag: "bots", summary: "给 Bot 发消息；由云端统一处理对话与任务调度",
     body: z.object({ text: z.string().trim().max(100000).default(''), images: imagesSchema.default([]), request_id: z.string().min(8).max(80), client:z.enum(['android','ios','desktop','web']).optional(), source_device_id:uuid.optional(), document_ids:z.array(uuid).max(MAX_MESSAGE_ATTACHMENTS).default([]) }).refine(body => withinAttachmentLimit(body.images.length, body.document_ids.length), ATTACHMENT_LIMIT_HINT).refine(body => body.text.length > 0 || body.images.length > 0 || body.document_ids.length > 0, '请填写消息或选择图片、文档'),
-    handler: async ({ db, tx, s, hub, user, device, params, body, after }) => {
+    handler: async ({ tx, user, device, params, body }) => {
       await ownBot(tx,user.user_id,params.id,true);
       if(device && body.source_device_id && body.source_device_id!==device.device_id) fail(422,"来源电脑必须与签名设备一致");
-      const messageBot = await tx.get("bots",params.id);
-      if (isCliRuntime(messageBot.runtime) && !hub.device(user.user_id,messageBot.cli_device_id)) fail(409,"指定 CLI 电脑已离线，本次操作未执行；请连接该电脑，或选择其他智能体");
       const { run, created } = await postMessage(tx, user.user_id, params.id, body.text, body.request_id, null, body.images, {client:device?"desktop":body.client??"legacy",deviceId:device?.device_id??body.source_device_id});
       const recordedAttachments: MemoryAttachment[] = [];
       if(created){
@@ -711,7 +683,6 @@ export const routes: Route[] = [
           });
         }
       }
-      if (created && run.executor === "device") after(() => dispatchDevice(db, s, hub, run.run_id));
       const messages = await tx.rows("SELECT * FROM bot_messages WHERE message_id = ANY($1) ORDER BY seq", [[run.user_message_id, run.assistant_message_id]]);
         const attachments = await messageAttachments(tx, messages.map(m=>m.message_id));
         return { run: runOut(run), messages: messages.map((m) => messageOut({...m,attachments:attachments.get(m.message_id)??[]})) };
@@ -735,11 +706,10 @@ export const routes: Route[] = [
   {
     method:"POST",path:"/bots/:id/messages/:messageId/ui-actions",auth:"actor",tag:"bots",summary:"提交界面操作并启动下一次 Bot 任务",
     body:z.object({source_device_id:uuid.optional(),client:z.enum(["desktop","android","ios","web"]).optional(),revision:z.number().int().positive(),request_id:z.string().uuid(),states:z.array(z.object({surfaceId:z.string().min(1).max(80),data:z.record(z.string(),z.unknown())})).max(4),action:z.object({name:z.string().min(1).max(80),surfaceId:z.string().min(1).max(80),sourceComponentId:z.string().min(1).max(80),sourceDataPath:z.string().startsWith('/').max(2000).optional(),context:z.record(z.string(),z.unknown())})}),
-    handler:async({db,tx,s,hub,user,device,params,body,after})=>{
+    handler:async({tx,user,device,params,body})=>{
       await ownBot(tx,user.user_id,params.id,true);
       if(device && body.source_device_id && body.source_device_id!==device.device_id) fail(422,"来源电脑必须与签名设备一致");
-      const {run,created}=await submitUiAction(tx,user.user_id,params.id,params.messageId,body,null,{client:device?"desktop":body.client??"legacy",deviceId:device?.device_id??body.source_device_id});
-      if(created&&run.executor==='device')after(()=>dispatchDevice(db,s,hub,run.run_id));
+      const {run}=await submitUiAction(tx,user.user_id,params.id,params.messageId,body,null,{client:device?"desktop":body.client??"legacy",deviceId:device?.device_id??body.source_device_id});
       const messages=await tx.rows("SELECT * FROM bot_messages WHERE message_id=ANY($1) ORDER BY seq",[[run.user_message_id,run.assistant_message_id]]);
       return {run:runOut(run),messages:messages.map(m=>messageOut(m))};
     },
@@ -775,22 +745,6 @@ export const routes: Route[] = [
       object: "list",
       data: (await tx.rows("SELECT model_id, name FROM models WHERE enabled ORDER BY created_at")).map((m) => ({ id: m.model_id, object: "model", owned_by: "pi-bot", name: m.name })),
     }),
-  },
-  {
-    method: "POST", path: "/llm/v1/systemone", auth: "llm", tag: "llm", summary: "决策代理：把 System One 请求转到已配置的 SaaS JEV",
-    body: z.object({
-      state: z.union([z.string(), z.record(z.string(), z.unknown()), z.array(z.unknown())]),
-      questions: z.record(z.string(), z.unknown()),
-    }).strict(),
-    tx: false,
-    handler: async ({ db, s, body, reply }) => {
-      const config = await db.tx((tx) => jevCredentials(tx, s)) ?? fail(404, "尚未配置 JEV");
-      const abort = new AbortController();
-      const onClose = () => abort.abort();
-      reply.raw.once("close", onClose);
-      try { return await proxySystemOne(config, body, abort.signal); }
-      finally { reply.raw.off("close", onClose); }
-    },
   },
   {
     method: "POST", path: "/llm/v1/responses", auth: "llm", tag: "llm", summary: "模型代理：Responses API，model 填 Pi Bot 模型 ID",
@@ -966,26 +920,10 @@ export const routes: Route[] = [
   },
   {
     method: "POST", path: "/admin/api/devices/:id/revoke", auth: "admin", tag: "admin", summary: "吊销设备",
-    handler: async ({ tx, db, hub, params, after }) => {
+    handler: async ({ tx, hub, params, after }) => {
       const d = await tx.update("devices", params.id, { revoked_at: new Date() });
-      after(async () => { hub.kick(d.device_id); await failDeviceRuns(db,d.device_id,"执行电脑已解绑",false); });
+      after(async () => { hub.kick(d.device_id); });
       return deviceOut(d, false);
-    },
-  },
-  {
-    method: "GET", path: "/admin/api/jev", auth: "admin", tag: "admin", summary: "SaaS JEV 配置（不含密钥）",
-    handler: async ({ tx, s }) => jevPublic(tx, s),
-  },
-  {
-    method: "PUT", path: "/admin/api/jev", auth: "admin", tag: "admin", summary: "保存 SaaS JEV；密钥留空则保持不变",
-    body: jevSaveBody,
-    handler: async ({ tx, s, body }) => saveJev(tx, s, body),
-  },
-  {
-    method: "POST", path: "/admin/api/jev/test", auth: "admin", tag: "admin", summary: "测试已保存的 JEV 连接", tx: false,
-    handler: async ({ db, s }) => {
-      const config = await db.tx((tx) => jevCredentials(tx, s, true)) ?? fail(409, "先保存 JEV 地址和密钥");
-      return probeJev(config);
     },
   },
   {

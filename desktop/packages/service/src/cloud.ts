@@ -67,7 +67,7 @@ export async function cloudFetch<T>(serverUrl: string, method: string, path: str
 
 export type SocketDiagnosticEvent = 'cloud.socket.connecting' | 'cloud.socket.open' | 'cloud.socket.hello' | 'cloud.socket.close' | 'cloud.socket.error' | 'cloud.socket.auth_failed' | 'cloud.socket.heartbeat_timeout' | 'cloud.socket.retry' | 'cloud.socket.reconnect';
 export interface SocketDiagnosticDetail { closeCode?: string; errorCode?: string; pongAgeMs?: string; retryDelayMs?: string }
-export interface SocketHandlers { message(message: Record<string, any>): void; open(): void; close(authFailed: boolean): void; features?(): string[]; diagnostics?(event: SocketDiagnosticEvent, detail: SocketDiagnosticDetail): void }
+export interface SocketHandlers { message(message: Record<string, any>): void; open(): void; close(authFailed: boolean): void; hello?(): void | Promise<void>; features?(): string[]; diagnostics?(event: SocketDiagnosticEvent, detail: SocketDiagnosticDetail): void }
 export interface SocketTimers { pingIntervalMs?: number; pongTimeoutMs?: number; handshakeTimeoutMs?: number }
 // Error messages and arbitrary error.code values may contain credentials. Only known codes are logged.
 const SOCKET_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'WS_ERR_UNEXPECTED_RSV_1', 'WS_ERR_INVALID_OPCODE', 'WS_ERR_INVALID_UTF8', 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH']);
@@ -121,7 +121,13 @@ export class CloudSocket {
       if (this.socket !== socket || this.stopped) return;
       let message: any; try { message = JSON.parse(raw.toString()); } catch { return; }
       if (message?.type === 'pong') this.lastPong = Date.now();
-      else if (message?.type === 'hello') { this.connected = true; this.diagnostic('cloud.socket.hello'); this.capabilities(); this.handlers.open(); }
+      else if (message?.type === 'hello') {
+        this.connected = true;
+        this.diagnostic('cloud.socket.hello');
+        if (this.handlers.hello) void Promise.resolve(this.handlers.hello()).catch(() => {});
+        else this.capabilities();
+        this.handlers.open();
+      }
       else this.handlers.message(message);
     });
     socket.on('unexpected-response', (_request, response) => {

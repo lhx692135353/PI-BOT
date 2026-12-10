@@ -45,28 +45,30 @@ test('phone exclusive flock blocks other controller and disconnect releases',asy
  } finally {a.close();b.close();await new Promise(r=>setTimeout(r,100));rmSync(root,{recursive:true,force:true});}
 });
 
-test('human takeover aborts in-flight Pi command and blocks new commands until release',async()=>{
- const {Executor}=await import('../packages/service/src/executor.js');
- const root=mkdtempSync(join(tmpdir(),'phone-executor-'));
- let command:any,ready!:()=>void,finish!:()=>void;
- const loaded=new Promise<void>(resolve=>{ready=resolve;});
- const end=new Promise<void>(resolve=>{finish=resolve;});
- const executor=new Executor({libraryRoot:root,agentDir:join(root,'agent'),proxyUrl:'http://127.0.0.1/llm/v1',llmToken:async()=> 'test',send(){},activity(){},factory:async o=>{
-  command=o.tools.find(t=>t.name==='run_command');ready();
-  return {tools:[],prompt:async()=>{await end;return 'done';},setApiKey:async()=>{},abort:async()=>{},dispose(){}};
- }});
- const run=executor.start({run_id:'test',executor:'device',bot:{id:'bot',name:'test',slug:'test'},model:{id:'test',name:'test',context_window:1000,max_tokens:100},system:'',history:[],text:'test'});
+test('human takeover aborts in-flight NodeDaemon phone command and blocks new phone commands until release',async()=>{
+ const {NodeDaemon}=await import('../packages/service/src/node-daemon.js');
+ const root=mkdtempSync(join(tmpdir(),'phone-daemon-')),cfg=join(root,'phone.json'),slowScript=join(root,'adb.cjs');
+ writeFileSync(slowScript,`#!${process.execPath}
+if(process.argv.includes('slow'))setTimeout(()=>{},30000);
+else process.stdout.write('device');
+`,{mode:0o700});
+ writeFileSync(cfg,JSON.stringify({enabled:true,adbPath:slowScript,ffmpegPath:slowScript,lockPath:join(root,'lock'),serial:'emulator-5556',adbPort:5038}),{mode:0o600});
+ const results:any[]=[];
+ const daemon=new NodeDaemon({libraryRoot:join(root,'lib'),dataDir:join(root,'data'),phoneConfigPath:cfg,send:m=>results.push(m)});
  try{
-  await loaded;
-  const pending=command.execute('test',{command:'sleep 30',timeout_seconds:40},undefined,()=>{},{});
-  const rejected=assert.rejects(pending,/CANCELLED/);
-  await new Promise(r=>setTimeout(r,100));
-  await executor.suspendCommands();await rejected;
-  await assert.rejects(command.execute('blocked',{command:'echo must-not-run'},undefined,()=>{},{}),/人工接管/);
-  executor.resumeCommands();
-  const output=await command.execute('after',{command:'printf released'},undefined,()=>{},{});
-  assert.match(JSON.stringify(output),/released/);
- }finally{finish();await run;rmSync(root,{recursive:true,force:true});}
+  const pending=daemon.handleNodeRpc({id:'rpc-1',operation_id:'op-1',action:'phone_adb',slug:'test',args:{command:'phone-adb shell slow',timeout_seconds:40}});
+  await new Promise(r=>setTimeout(r,120));
+  daemon.suspendPhoneCommands();
+  await pending;
+  assert.equal(results.at(-1).ok,false);
+  await daemon.handleNodeRpc({id:'rpc-2',operation_id:'op-2',action:'phone_adb',slug:'test',args:{command:'phone-adb get-state'}});
+  assert.equal(results.at(-1).ok,false);
+  assert.match(results.at(-1).error,/人工接管/);
+  daemon.resumePhoneCommands();
+  await daemon.handleNodeRpc({id:'rpc-3',operation_id:'op-3',action:'phone_adb',slug:'test',args:{command:'phone-adb get-state'}});
+  assert.equal(results.at(-1).ok,true);
+  assert.match(JSON.stringify(results.at(-1).result),/device/);
+ }finally{await daemon.shutdown();rmSync(root,{recursive:true,force:true});}
 });
 
 test('expired idle session releases lock and rejects further input',async()=>{

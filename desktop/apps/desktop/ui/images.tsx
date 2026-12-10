@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IMAGE_LIMIT_HINT, MAX_IMAGES, MAX_IMAGE_BYTES, imageSource, validImages, type ChatImage, type MessageImage } from '@pi-bot/agent/images';
+import { IMAGE_LIMIT_HINT, MAX_IMAGES, MAX_IMAGE_BYTES, imageSource, validImages, type ChatImage, type MessageImage } from '@pi-bot/runtime-contracts';
 import { call, errorText } from './bridge.js';
 
 /** Read original bytes. Model-only compression is centralized at the trusted boundary. */

@@ -12,12 +12,13 @@ import { AgentDispatcher, createTask, readTask, reportLater } from "../src/agent
 import { finishRun, insertRun } from "../src/bots.js";
 import { issueLlmToken } from "../src/security.js";
 import { EXAMPLE } from "@pi-bot/a2ui";
+import { NODE_PROTOCOL_VERSION } from "@pi-bot/runtime-contracts";
 import type { AgentFactory } from "@pi-bot/agent";
 import { deviceKeys, eventually, resetDatabase, socket, tempDir, TEST_DB, vaultFile } from "./helpers.js";
 
 const skip = !TEST_DB && "需要 PI_BOT_TEST_DATABASE_URL";
 const hub = new Hub();
-const jobs = new Map<string, { finish(text: string): void; messages: string[] }>();
+const jobs = new Map<string, { finish(text: string): void; fail?(err: Error): void; messages: string[] }>();
 const factory: AgentFactory = async options => {
   let stop: (() => void) | undefined;
   let messages: string[] = [];
@@ -56,7 +57,17 @@ const factory: AgentFactory = async options => {
         return "我在，后台工作继续。";
       }
       assert.ok(!options.tools.some(t => t.name === "start_task"));
-      assert.ok(!options.tools.some(t => t.name === "write_file"), "cloud task has no Mac tools");
+      if (text.startsWith("Mac files")) {
+        assert.ok(options.tools.some(t => t.name === "write_file"), "device-targeted cloud task mounts node tools");
+        onText("PRIVATE Mac output");
+        const approvalCall = tool("request_outside_access", { path: "/tmp/specific", reason: "needed" }).catch(() => {});
+        return await new Promise<string>((resolve, reject) => {
+          messages = [];
+          jobs.set("Mac", { messages, finish: (res) => { void approvalCall.finally(() => resolve(res)); }, fail: (err) => { reject(err); } });
+          stop = () => reject(new Error("CANCELLED"));
+        });
+      }
+      assert.ok(!options.tools.some(t => t.name === "write_file"), "pure cloud task has no node file tools");
       const name = text.split("\n")[0].slice(5);
       options.onProgress?.([`PRIVATE task ${name}`]);
       onText(`PRIVATE intermediate ${name}`);
@@ -245,7 +256,7 @@ test("task endpoints validate run identity, user and bot ownership, and durable 
   await settled(report);
 });
 
-test("Mac task events remain private, queued dialogue survives disconnect, and interrupted work is reported without re-executing", { skip }, async () => {
+test("device-targeted task events remain private, queued dialogue survives disconnect, and cancelled/interrupted work reports without leaking private output", { skip }, async () => {
   const keys = deviceKeys();
   const registration = await api("/devices/register", { public_key: keys.publicKey, label: "async test Mac" });
   keys.setId(registration.data.device.id);
@@ -253,38 +264,46 @@ test("Mac task events remain private, queued dialogue survives disconnect, and i
   await computer.next(m => m.type === "hello");
   const events = socket(base.replace("http", "ws") + "/ws/events", { authorization: `Bearer ${token}` });
   await events.next(m => m.type === "hello");
-  computer.send({type:"capabilities",features:["files","shell","always-on-v1"]});
-  await eventually(()=>hub.device(registration.data.device.user_id,registration.data.device.id)?.capabilities?.includes("shell"));
+  computer.send({ type: "node_hello", protocol: NODE_PROTOCOL_VERSION, platform: "darwin", features: ["files", "shell", "always-on-v1"] });
   const user = (await api("/me")).data.user;
+  await eventually(() => hub.device(user.id, registration.data.device.id)?.capabilities?.includes("shell"));
   const control = await db.tx(async tx => {
-    const run=await insertRun(tx,{userId:user.id,botId:bot,requestId:randomUUID(),text:"manual control",computer:null,sourceClient:"desktop",sourceDeviceId:registration.data.device.id});
-    return tx.update("bot_runs",run.run_id,{status:"running"});
+    const run = await insertRun(tx, { userId: user.id, botId: bot, requestId: randomUUID(), text: "manual control", computer: null, sourceClient: "desktop", sourceDeviceId: registration.data.device.id });
+    return tx.update("bot_runs", run.run_id, { status: "running" });
   });
   const llm = await issueLlmToken({ sub: user.id, src: "cloud", bot }, s);
-  const t = await api("/agent/tasks", { run_id: control.run_id, kind: "background", execution: "device",device_id:registration.data.device.id, title: "Mac work", task: "Mac files", wait: false }, llm);
+  const t = await api("/agent/tasks", { run_id: control.run_id, kind: "background", execution: "device", device_id: registration.data.device.id, title: "Mac work", task: "Mac files", wait: false }, llm);
   assert.equal(t.status, 200, JSON.stringify(t.data));
-  const task = (await computer.next(m => m.type === "run" && m.run.lane === "task")).run;
-  computer.send({ type: "run_event", run_id: task.run_id, event: { kind: "text", text: "PRIVATE Mac output" } });
-  computer.send({ type: "run_event", run_id: task.run_id, event: { kind: "approval", request_id: "outside", path: "/tmp/specific", reason: "needed" } });
-  await computer.next(m => m.type === "approval_created");
-  const detail = (await api(`/bots/${bot}`)).data;
-  assert.ok(detail.pending_approvals.some((a: any) => a.run_id === task.run_id));
+
+  const validateRpc = await computer.next(m => m.type === "node_rpc" && m.action === "validate_approval");
+  computer.send({ type: "node_rpc_result", id: validateRpc.id, ok: true, result: { path: "/tmp/specific", resource_type: "directory" } });
+
+  const childRunId = await eventually(async () => (await db.tx(tx => tx.get("agent_tasks", t.data.id)))?.child_run_id);
+  const pendingApproval = await eventually(async () => {
+    const detail = (await api(`/bots/${bot}`)).data;
+    return detail.pending_approvals.find((a: any) => a.run_id === childRunId);
+  });
+  assert.ok(pendingApproval);
+
   const message = await api(`/agent/tasks/${t.data.id}/messages`, { run_id: control.run_id, request_id: "computer-instruction", text: "please change" }, llm);
   assert.equal(message.status, 200);
-  const forwarded = await computer.next(m => m.type === "task_message" && m.run_id === task.run_id);
-  computer.send({ type: "run_event", run_id: task.run_id, event: { kind: "instruction_ack", id: forwarded.instruction_id } });
-  await eventually(async () => (await db.tx(tx => tx.one("SELECT delivered_at FROM agent_task_instructions WHERE instruction_id=$1", [forwarded.instruction_id])))?.delivered_at);
+  await eventually(async () => (await db.tx(tx => tx.one("SELECT delivered_at FROM agent_task_instructions WHERE task_id=$1", [t.data.id])))?.delivered_at);
+  assert.deepEqual(jobs.get("Mac")?.messages, ["please change"]);
+
   const queued = await send("queued conversation");
   assert.equal((await db.tx(tx => tx.get("bot_runs", queued.run.id))).status, "queued");
   assert.doesNotMatch(JSON.stringify(events.frames), /PRIVATE Mac/);
   computer.close();
   await computer.closed;
-  await db.tx(tx=>finishRun(tx,control.run_id,"completed",null,"control finished"));
+  await db.tx(tx => finishRun(tx, control.run_id, "completed", null, "control finished"));
   await settled(queued.run.id);
+
+  jobs.get("Mac")?.fail?.(new Error("电脑连接中断，操作结果未确认"));
   await eventually(async () => (await db.tx(tx => tx.get("agent_tasks", t.data.id))).status === "failed");
   const saved = await db.tx(tx => tx.get("agent_tasks", t.data.id));
-  assert.equal(saved.child_run_id, task.run_id);
-  await eventually(async () => (await db.tx(tx => tx.get("agent_tasks", t.data.id))).report_run_id);
+  assert.equal(saved.child_run_id, childRunId);
+  const macReport = await eventually(async () => (await db.tx(tx => tx.get("agent_tasks", t.data.id))).report_run_id);
+  await settled(macReport);
   assert.equal((await api(`/bots/${bot}`)).data.pending_approvals.length, 0);
   assert.doesNotMatch(JSON.stringify((await api(`/bots/${bot}/messages`)).data), /PRIVATE Mac/);
   events.close();

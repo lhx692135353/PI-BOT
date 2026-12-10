@@ -1,7 +1,9 @@
 import { ERROR_CODES } from "./generated.js";
 export { ERROR_CODES, type ArtifactRef } from "./generated.js";
+export * from "./images.js";
 /** Platform-owned contracts. Display text is never an input to these decisions. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
+export const NODE_PROTOCOL_VERSION = 1;
 export const ACTIVE_RUN_STATES = [
   "queued",
   "running",
@@ -125,7 +127,16 @@ export const TOOL_REGISTRY: Readonly<Record<string, ToolDescriptor>> =
     composio_execute: tool("执行应用动作", "control"),
     write_file: tool("写入文件", "write"),
     edit_file: tool("修改文件", "write"),
+    file_transfer: { ...tool("传输文件", "write"), fileOutput: true },
+    artifact: { ...tool("登记结果文件", "read", "public", "searching"), fileOutput: true },
     run_command: tool("运行命令", "write"),
+    command_exec: tool("执行命令", "write"),
+    command_poll: tool("读取命令会话", "control"),
+    browser: tool("操作浏览器", "control"),
+    desktop_screenshot: tool("查看桌面截图", "read", "public", "searching"),
+    desktop_input: tool("操作桌面键鼠", "write"),
+    coding_cli: tool("调用本机编程助手", "write"),
+    phone_adb: tool("操作连接手机", "write"),
     electron_test: tool("测试 Electron 应用", "control"),
     pstack: tool("执行 pstack 流程", "control"),
     task_pause: tool("暂停并询问", "control", "internal"),

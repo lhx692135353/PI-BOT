@@ -104,6 +104,26 @@ final class StoreTests: XCTestCase {
         XCTAssertNil(store.session)
     }
 
+    func testMeReplacesLiveCapabilitiesWithEachServerSnapshot() async throws {
+        try await login()
+        let user = #"{"id":"u1","username":"bob"}"#
+        StubProtocol.respond(200, #"{"user":\#(user),"devices":[{"id":"d1","label":"Mac","online":true,"capabilities":["phone","shell","coding-cli:claude","files","session-shell-v1","browser","desktop","coding-cli:codex","coding-cli:cursor","shell","unknown"]}]}"#)
+        try await store.refreshMe()
+        XCTAssertEqual(StubProtocol.take().request.url?.path, "/pibot/me")
+        XCTAssertEqual(store.devices.single?.liveCapabilityLabels, ["文件", "终端", "终端会话", "浏览器", "桌面操控", "Codex", "Cursor", "Claude", "手机"])
+
+        StubProtocol.respond(200, #"{"user":\#(user),"devices":[{"id":"d1","label":"Mac","online":true,"capabilities":{"features":["files"]}}]}"#)
+        try await store.refreshMe()
+        _ = StubProtocol.take()
+        XCTAssertEqual(store.devices.single?.liveCapabilityLabels, ["文件"])
+
+        StubProtocol.respond(200, #"{"user":\#(user),"devices":[{"id":"d1","label":"Mac","online":false}]}"#)
+        try await store.refreshMe()
+        _ = StubProtocol.take()
+        XCTAssertEqual(store.devices.single?.capabilities, [])
+        XCTAssertEqual(store.devices.single?.liveCapabilityLabels, [])
+    }
+
     func testBotsMessagesAndSending() async throws {
         try await login()
         StubProtocol.respond(200, #"{"bots":[\#(bot)],"computer":{"online":true,"device":{"id":"d1","label":"Bob 的 Mac","online":true}},"devices":[{"id":"d1","label":"Bob 的 Mac","platform":"darwin","online":true},{"id":"d2","label":"Linux","platform":"linux","online":false}]}"#)
@@ -188,15 +208,24 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(StubProtocol.take().request.httpMethod, "DELETE")
     }
 
-    func testBotEditsAlwaysSendTheModelSoItCanBeCleared() async throws {
+    func testBotCreateAndEditSendModelButNoRuntimeSettings() async throws {
         try await login()
+        let input = BotInput(name: "研究助理", persona: "", modelId: nil, avatar: Avatar(shape: "cloud", color: "mint", scheme: "dark"))
         StubProtocol.respond(200, bot)
-        try await store.updateBot("b1", input: BotInput(name: "研究助理", persona: "", modelId: nil, avatar: Avatar(shape: "cloud", color: "mint", scheme: "dark")))
-        let request = StubProtocol.take()
-        XCTAssertEqual(request.request.httpMethod, "PATCH")
-        guard case .object(let body) = json(request.body) else { return XCTFail("body is not an object") }
-        XCTAssertEqual(body["model_id"], .null)
-        XCTAssertEqual(body["avatar"]?["shape"]?.stringValue, "cloud")
+        _ = try await store.createBot(input)
+        StubProtocol.respond(200, bot)
+        try await store.updateBot("b1", input: input)
+
+        for method in ["POST", "PATCH"] {
+            let request = StubProtocol.take()
+            XCTAssertEqual(request.request.httpMethod, method)
+            guard case .object(let body) = json(request.body) else { return XCTFail("body is not an object") }
+            for key in ["runtime", "cli_profile", "cli_directory", "cli_device_id"] {
+                XCTAssertNil(body[key], "\(method) should not send \(key)")
+            }
+            XCTAssertEqual(body["model_id"], .null)
+            XCTAssertEqual(body["avatar"]?["shape"]?.stringValue, "cloud")
+        }
     }
 
     func testLibraryPathsAreQueryEncodedAndOfflineIsExplained() async throws {

@@ -21,43 +21,59 @@ export async function changedSince(root: string, since: number, limit = 100) {
   return found;
 }
 
+export interface MirrorUploader {
+  (payload: { slug: string; path: string; content_base64: string }): Promise<void>;
+}
+
 /**
- * Keeps one cloud copy of what the agent generates in the bot library. Local files the agent
- * merely processes outside the library stay on this computer.
+ * Keeps one cloud copy of what tools generate in the bot library, authenticated
+ * by the device's Ed25519 signature (`POST /device/library/files`) without needing LLM tokens.
  */
 export class LibraryMirror {
   private sent = new Map<string, string>();
   private disabled?: string;
-  constructor(private o: { api: string; token(): string; runId: string; root: string; fetch?: typeof fetch }) {}
+
+  constructor(
+    private o: {
+      slug: string;
+      root: string;
+      upload: MirrorUploader;
+    },
+  ) {}
 
   async push(files: string[]) {
-    const synced: string[] = [], skipped: string[] = [];
+    const synced: string[] = [];
+    const skipped: string[] = [];
     if (this.disabled) return { synced, skipped, error: undefined };
     let error: string | undefined;
     for (const file of [...new Set(files)]) {
       if (!inside(this.o.root, file)) continue;
       const rel = relative(this.o.root, file).split(sep).join('/');
-      if (rel.split('/').some(part => SKIP.has(part))) continue;
+      if (rel.split('/').some((part) => SKIP.has(part))) continue;
       const info = await stat(file).catch(() => null);
       if (!info?.isFile()) continue;
-      if (info.size > SYNC_FILE_LIMIT) { skipped.push(rel); continue; }
+      if (info.size > SYNC_FILE_LIMIT) {
+        skipped.push(rel);
+        continue;
+      }
       const version = `${info.mtimeMs}:${info.size}`;
       if (this.sent.get(rel) === version) continue;
       try {
-        const response = await (this.o.fetch ?? fetch)(`${this.o.api}/agent/library/files`, {
-          method: 'POST', headers: { Authorization: `Bearer ${this.o.token()}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ run_id: this.o.runId, path: rel, content_base64: (await readFile(file)).toString('base64') }),
-          redirect: 'error', signal: AbortSignal.timeout(60000),
+        await this.o.upload({
+          slug: this.o.slug,
+          path: rel,
+          content_base64: (await readFile(file)).toString('base64'),
         });
-        if (!response.ok) {
-          const detail = await response.json().then((d: { detail?: unknown }) => typeof d.detail === 'string' ? d.detail : '', () => '');
-          // No cloud computer for this account (or an older server): stop trying for this run.
-          if ([404, 422].includes(response.status)) { this.disabled = detail || '云端资料库不可用'; return { synced, skipped, error: this.disabled }; }
-          throw new Error(detail || `HTTP ${response.status}`);
-        }
         this.sent.set(rel, version);
         synced.push(rel);
-      } catch (e) { error = e instanceof Error ? e.message : String(e); }
+      } catch (e: any) {
+        const status = typeof e?.status === 'number' ? e.status : undefined;
+        if (status === 404 || status === 422) {
+          this.disabled = e instanceof Error ? e.message : '云端资料库未启用';
+          return { synced, skipped, error: undefined };
+        }
+        error = e instanceof Error ? e.message : String(e);
+      }
     }
     return { synced, skipped, error };
   }
@@ -65,7 +81,9 @@ export class LibraryMirror {
 
 export function syncNote(result: { synced: string[]; skipped: string[]; error?: string }) {
   const parts = [
-    result.synced.length ? `已同步到云端资料库：${result.synced.slice(0, 10).join('、')}${result.synced.length > 10 ? ` 等 ${result.synced.length} 个文件` : ''}` : '',
+    result.synced.length
+      ? `已同步到云端资料库：${result.synced.slice(0, 10).join('、')}${result.synced.length > 10 ? ` 等 ${result.synced.length} 个文件` : ''}`
+      : '',
     result.skipped.length ? `超过 10MiB 未同步：${result.skipped.slice(0, 5).join('、')}` : '',
     result.error ? `云端资料库同步失败：${result.error}` : '',
   ].filter(Boolean);

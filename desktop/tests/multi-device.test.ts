@@ -14,14 +14,14 @@ import { TEST_DB, resetDatabase, tempDir, vaultFile, eventually } from '../../se
 import { Application } from '../packages/service/src/application.js';
 import { FileCredentials } from '../packages/service/src/keychain.js';
 import { callerRun } from '../../server/src/agents.js';
-import { insertRun } from '../../server/src/bots.js';
+import { insertRun, finishRun } from '../../server/src/bots.js';
 import { signer } from '../packages/service/src/cloud.js';
 import WebSocket from 'ws';
 
-test('one Agent independently selects source computers, preserves resource provenance and refuses an offline target', {skip:!TEST_DB,timeout:60000}, async t => {
+test('one unified Cloud Agent independently addresses equipped computers, preserves resource provenance and refuses an offline target', {skip:!TEST_DB,timeout:120000}, async t => {
   await resetDatabase(TEST_DB!);
   const dir=tempDir(), hub=new Hub(), executions:string[]=[], events:Record<string,string[]>={'linux-a':[],'linux-b':[]};
-  const factory=(label:string):AgentFactory=>async o=>({
+  const factory:AgentFactory=async o=>({
     tools:o.tools.map(t=>t.name),setApiKey:async()=>{},dispose(){},abort:async()=>{},
     prompt:async text=>{
       const tool=async(name:string,args:object)=>{
@@ -29,6 +29,11 @@ test('one Agent independently selects source computers, preserves resource prove
         return target.execute(randomUUID(),args,undefined,undefined,{} as any);
       };
       const provenance=JSON.parse(o.systemPrompt.match(/当前消息来源：(\{[^\n]+\})/)?.[1]??'{}');
+      const defaultTarget=o.systemPrompt.match(/本轮默认节点 (device:[0-9a-f-]{36})/)?.[1];
+      const nodes=JSON.parse(o.systemPrompt.match(/已配备的用户电脑节点：(\[[^\n]*?\])；云端/)?.[1]??'[]');
+      const targetNode=nodes.find((n:any)=>n.target===defaultTarget);
+      const label=targetNode?.label==='Linux A'?'linux-a':targetNode?.label==='Linux B'?'linux-b':'cloud';
+
       if (text.startsWith('delegate:') && o.tools.some(t=>t.name==='start_task')) {
         await tool('ask_agent',{agent:text.slice(9),task:'write:delegated.txt',wait:false,execution:'device',device_id:provenance.device_id}); return 'delegated';
       }
@@ -41,7 +46,7 @@ test('one Agent independently selects source computers, preserves resource prove
       const command = text.split('\n').find(line=>/^(write|outside):/.test(line)) ?? text;
       if (command.startsWith('write:')) {
         executions.push(label); await tool('write_file',{path:command.slice(6),content:label});
-        await tool('run_command',{command:'printf runtime-ok'}); return `written:${label}`;
+        await tool('command_exec',{command:'printf runtime-ok'}); return `written:${label}`;
       }
       if (command.startsWith('outside:')) {
         await tool('request_outside_access',{path:command.slice(8),reason:'test explicit outside access'}); return `approved:${label}`;
@@ -49,7 +54,7 @@ test('one Agent independently selects source computers, preserves resource prove
       return `reply:${label}`;
     },
   });
-  const secret='r'.repeat(40), runner=await createRunner({token:secret,dir:join(dir.path,'runner'),factory:factory('cloud')});
+  const secret='r'.repeat(40), runner=await createRunner({token:secret,dir:join(dir.path,'runner'),factory});
   await runner.listen({host:'127.0.0.1',port:0});
   const env={PI_BOT_DATABASE_URL:TEST_DB,PI_BOT_ADMIN_PASSWORD:'test-password',PI_BOT_JWT_SECRET:'j'.repeat(40),PI_BOT_VAULT_FILE:vaultFile(dir.path),PI_BOT_RUNNER_TOKEN:secret,PI_BOT_RUNNER_URL:`http://127.0.0.1:${(runner.server.address() as any).port}`,PI_BOT_WORKER_POLL_SECONDS:'0.02',PI_BOT_REMOTE_BACKEND:'none'};
   const db=new Database(TEST_DB!),app=await createApp(settings(env),db,hub);
@@ -57,7 +62,7 @@ test('one Agent independently selects source computers, preserves resource prove
   const base=`http://127.0.0.1:${(app.server.address() as any).port}`;
   const workerDb=new Database(TEST_DB!),worker=new Worker(workerDb,settings({...env,PI_BOT_INTERNAL_URL:base}));
   const loop=worker.runForever();
-  const computer=(name:string)=>new Application({hardwareFingerprint:async()=>undefined,dataDir:join(dir.path,name,'data'),libraryRoot:join(dir.path,name,'files'),credentials:new FileCredentials(join(dir.path,name,'data','secrets.json')),emit:e=>events[name].push(e.type),factory:factory(name),backoff:{baseMs:10,maxMs:50}});
+  const computer=(name:string)=>new Application({hardwareFingerprint:async()=>undefined,dataDir:join(dir.path,name,'data'),libraryRoot:join(dir.path,name,'files'),credentials:new FileCredentials(join(dir.path,name,'data','secrets.json')),emit:e=>events[name].push(e.type),backoff:{baseMs:10,maxMs:50}});
   const a=computer('linux-a'),b=computer('linux-b');
   t.after(async()=>{worker.stop();await a.shutdown();await b.shutdown();await loop;await workerDb.close();await app.close();await runner.close();dir.cleanup();});
   const login={serverUrl:base,username:'admin',password:'test-password'};
@@ -77,13 +82,12 @@ test('one Agent independently selects source computers, preserves resource prove
   assert.equal((await api('POST','/admin/api/models',{name:'test',base_url:'http://127.0.0.1:1/v1',provider_model:'test',api_key:'test-only',context_window:32000,max_tokens:1000})).status,200);
   const botA=(await api('POST','/bots',{name:'Bot A',execution_device_id:aid})).data;
   const botB=(await api('POST','/bots',{name:'Bot B',execution_device_id:bid})).data;
-  const send=async(id:string,text:string)=>{const r=await api('POST',`/bots/${id}/messages`,{text,request_id:randomUUID()});assert.equal(r.status,200,JSON.stringify(r.data));return r.data.run;};
   const fileA=join(dir.path,'linux-a/files',botA.slug,'a.txt'), fileB=join(dir.path,'linux-b/files',botB.slug,'b.txt');
   await Promise.all([a.call('send',{botId:botA.id,text:'write:a.txt'}),b.call('send',{botId:botB.id,text:'write:b.txt'})]);
   await eventually(()=>existsSync(fileA)&&existsSync(fileB));
   assert.equal(readFileSync(fileA,'utf8'),'linux-a'); assert.equal(readFileSync(fileB,'utf8'),'linux-b');
   assert.equal(existsSync(join(dir.path,'linux-b/files',botA.slug,'a.txt')),false);
-  const files=await api('GET',`/bots/${botA.id}/files/content?path=a.txt`); assert.equal(files.data.content,'linux-a');
+  const files=await api('GET',`/bots/${botA.id}/files/content?path=a.txt&target=device:${aid}`); assert.equal(files.data.content,'linux-a');
   assert.equal((await b.call('openLibrary',{id:botA.id}) as any).slug,botA.slug);
   await a.call('send',{botId:botA.id,text:`delegate:${botB.id}`});
   await eventually(()=>existsSync(join(dir.path,'linux-a/files',botB.slug,'delegated.txt')));
@@ -91,15 +95,15 @@ test('one Agent independently selects source computers, preserves resource prove
   await b.call('send',{botId:botB.id,text:`outside:${outside}`});
   const approval=await eventually(async()=>{const r=await api('GET',`/bots/${botB.id}`);return r.data.pending_approvals[0];});
   const approvalRun=await db.tx(tx=>tx.get('bot_runs',approval.run_id));
-  await assert.rejects(db.tx(tx=>callerRun(tx,approvalRun.user_id,{sub:approvalRun.user_id,src:'device',bot:botB.id,did:aid},approvalRun.run_id)));
+  await assert.rejects(db.tx(tx=>callerRun(tx,approvalRun.user_id,{sub:approvalRun.user_id,src:'memory',bot:botB.id},approvalRun.run_id)));
   assert.equal((await api('PATCH',`/bots/${botB.id}`,{execution_device_id:aid})).status,200);
   assert.equal((await api('POST',`/approvals/${approval.id}`,{decision:'approve'})).status,200);
   await eventually(async()=> (await db.tx(tx=>tx.get('bot_runs',approval.run_id))).status==='completed');
-  // Simulate a replacement connection while the original has an interrupted
-  // operation. The old run must finish before the replacement can accept work.
+
+  // Under Unified Cloud Harness, replacing a device WebSocket does NOT kill active cloud runs!
   await eventually(async () => !(await db.tx(tx => tx.one("SELECT 1 FROM bot_runs WHERE bot_id=$1 AND lane='conversation' AND status IN ('running','waiting_approval')", [botA.id]))));
-  const interrupted = await db.tx(async tx => {
-    const r = await insertRun(tx,{userId:a.state().user!.id,botId:botA.id,requestId:randomUUID(),text:'interrupted',computer:{deviceId:aid},lane:'task'});
+  const activeCloudRun = await db.tx(async tx => {
+    const r = await insertRun(tx,{userId:a.state().user!.id,botId:botA.id,requestId:randomUUID(),text:'survives-reconnect',computer:{deviceId:aid},lane:'task'});
     await tx.rows("UPDATE bot_runs SET status='running' WHERE run_id=$1",[r.run_id]);
     return r;
   });
@@ -111,7 +115,8 @@ test('one Agent independently selects source computers, preserves resource prove
     replacement.once('error',reject);
     replacement.on('message',raw=>{if(JSON.parse(raw.toString()).type==='hello')resolve();});
   });
-  assert.equal((await db.tx(tx=>tx.get('bot_runs',interrupted.run_id))).status,'failed');
+  assert.equal((await db.tx(tx=>tx.get('bot_runs',activeCloudRun.run_id))).status,'running');
+  await db.tx(tx=>finishRun(tx,activeCloudRun.run_id,'completed',null,'done'));
   await a.shutdown(); replacement.terminate();
   await eventually(()=>!hub.device(a.state().user!.id,aid));
   await a.start(); await eventually(()=>a.state().connection==='online');

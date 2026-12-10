@@ -255,6 +255,16 @@ async function materializeMessageImageArtifact(
   await updateAttachmentStatus(tx, run.bot_id, { messageImageId: imageId }, "available");
   return created;
 }
+const NODE_TARGET_RE = /^(device|remote):[0-9a-f-]{36}$/;
+function runNodeTarget(run: Row, explicit?: unknown): (`device:${string}` | `remote:${string}`) | undefined {
+  for (const candidate of [explicit, run.default_target, run.operation_target]) {
+    if (typeof candidate === "string" && NODE_TARGET_RE.test(candidate)) {
+      return candidate as `device:${string}` | `remote:${string}`;
+    }
+  }
+  return undefined;
+}
+
 async function input(c: Context, run: Row, body: any): Promise<{ name: string; bytes: Buffer }> {
   if (body.artifact_id) {
     try {
@@ -278,36 +288,24 @@ async function input(c: Context, run: Row, body: any): Promise<{ name: string; b
       throw error;
     }
   }
-  if (!body.path || !run.operation_target.startsWith("remote:"))
-    return fail(422, "需要文件引用，或当前云端资料库的相对路径");
+  const nodeTarget = runNodeTarget(run, body.target);
+  if (!body.path || !nodeTarget)
+    return fail(422, "需要文件引用，或目标电脑节点资料库的相对路径");
   const path = safePath(body.path);
-  const target = String(run.operation_target);
+  const target = nodeTarget;
   try {
-    const file = await c.remote.file(
+    const bot = await c.db.tx((tx) => tx.get("bots", run.bot_id, true));
+    const bytes = await c.nodes.readLibraryBytes(
       run.user_id,
       run.bot_id,
-      run.operation_target.slice(7),
+      bot.slug,
+      target,
       path,
     );
-    try {
-      const stream = file.sftp.createReadStream(file.path),
-        chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of stream) {
-        size += chunk.length;
-        if (size > DOCUMENT_LIMIT) {
-          stream.destroy();
-          fail(413, "文件超过 10 MiB");
-        }
-        chunks.push(Buffer.from(chunk));
-      }
-      await c.db.tx((tx) =>
-        updateAttachmentStatus(tx, run.bot_id, { target, path }, "available"),
-      ).catch(() => {});
-      return { name: posix.basename(path), bytes: Buffer.concat(chunks) };
-    } finally {
-      file.sftp.end();
-    }
+    await c.db.tx((tx) =>
+      updateAttachmentStatus(tx, run.bot_id, { target, path }, "available"),
+    ).catch(() => {});
+    return { name: posix.basename(path), bytes };
   } catch (error) {
     const classified = classifyReadError(error);
     await c.db.tx((tx) =>
@@ -338,24 +336,17 @@ export const documentRoutes: Route[] = [
   },
   {
     method: "POST", path: "/agent/documents/fetch", auth: "llm", internal: true, tag: "reports",
-    summary: "保存附件到当前云端资料库", tx: false,
-    body: z.object({ ...runBody, artifact_id: uuid, path: z.string().min(1).max(2000) }).strict(),
+    summary: "保存附件到当前电脑节点资料库", tx: false,
+    body: z.object({ ...runBody, artifact_id: uuid, path: z.string().min(1).max(2000), target: z.string().regex(/^(device|remote):[0-9a-f-]{36}$/).optional() }).strict(),
     handler: async (c) => {
       const run = await c.db.tx(tx => callerRun(tx, c.user.user_id, c.llm!, c.body.run_id));
       writable(run);
-      if (!run.operation_target.startsWith("remote:")) fail(422, "当前执行端不是云端");
+      const targetStr = runNodeTarget(run, c.body.target);
+      if (!targetStr) return fail(422, "当前任务没有关联可写入的电脑节点");
       const source = await input(c, run, c.body), path = safePath(c.body.path);
-      const environment = await c.db.tx(tx => tx.get("remote_environments", run.operation_target.slice(7)));
-      const bot = await c.db.tx(tx => tx.get("bots", run.bot_id));
-      await c.remote.action(environment!, run, bot!.slug, randomUUID(), "upload", {
-        path, base64: source.bytes.length <= 4_000_000 ? source.bytes.toString("base64") : "",
-      });
-      if (source.bytes.length > 4_000_000) {
-        const file = await c.remote.file(run.user_id, run.bot_id, environment!.environment_id, path, true);
-        try { await pipeline(Readable.from([source.bytes]), file.sftp.createWriteStream(file.path)); }
-        finally { file.sftp.end(); }
-      }
-      return { path, name: source.name, size: source.bytes.length };
+      const bot = await c.db.tx(tx => tx.get("bots", run.bot_id, true));
+      await c.nodes.writeLibraryBytes(run.user_id, run.bot_id, bot.slug, targetStr, path, source.bytes, run);
+      return { path, name: source.name, size: source.bytes.length, target: targetStr };
     },
   },
 
@@ -671,11 +662,9 @@ export const documentRoutes: Route[] = [
       );
       if (job.action === "read") return result;
       let libraryPath: string | undefined;
-      if (run.operation_target.startsWith("remote:")) {
-        const environment = await c.db.tx((tx) =>
-          tx.get("remote_environments", run.operation_target.slice(7)),
-        );
-        const bot = await c.db.tx((tx) => tx.get("bots", run.bot_id));
+      const writeTarget = runNodeTarget(run);
+      if (writeTarget) {
+        const bot = await c.db.tx((tx) => tx.get("bots", run.bot_id, true));
         await c.db.tx((tx) =>
           callerRun(tx, c.user.user_id, c.llm!, run.run_id),
         );
@@ -687,38 +676,15 @@ export const documentRoutes: Route[] = [
             .slice(0, 16) +
           "-" +
           job.name;
-        // The guest creates the parent path and canonicalizes it before any bytes are written.
-        await c.remote.action(
-          environment!,
+        await c.nodes.writeLibraryBytes(
+          run.user_id,
+          run.bot_id,
+          bot.slug,
+          writeTarget as `device:${string}` | `remote:${string}`,
+          libraryPath,
+          result.bytes,
           run,
-          bot!.slug,
-          c.body.request_id + "-document",
-          "upload",
-          {
-            path: libraryPath,
-            base64:
-              result.bytes.length <= 4_000_000
-                ? result.bytes.toString("base64")
-                : "",
-          },
         );
-        if (result.bytes.length > 4_000_000) {
-          const file = await c.remote.file(
-            run.user_id,
-            run.bot_id,
-            environment!.environment_id,
-            libraryPath,
-            true,
-          );
-          try {
-            await pipeline(
-              Readable.from([result.bytes]),
-              file.sftp.createWriteStream(file.path),
-            );
-          } finally {
-            file.sftp.end();
-          }
-        }
       }
 
       return c.db.tx(async (tx) => {

@@ -1192,6 +1192,58 @@
         }
       }
     },
+    "/device/library/files": {
+      "post": {
+        "tags": [
+          "device"
+        ],
+        "summary": "客户端电脑将 Bot 资料库新增或变更的文件镜像同步至云端资料库",
+        "security": [
+          {
+            "DeviceSignature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "content_base64": {
+                    "type": "string",
+                    "maxLength": 13981016
+                  }
+                },
+                "required": [
+                  "slug",
+                  "path",
+                  "content_base64"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "description": "{ detail }"
+          }
+        }
+      }
+    },
     "/remote/artifacts/{id}/open": {
       "post": {
         "tags": [
@@ -1762,73 +1814,6 @@
         }
       }
     },
-    "/agent/cli-sessions": {
-      "post": {
-        "tags": [
-          "agents"
-        ],
-        "summary": "保存本机 CLI 会话索引",
-        "security": [
-          {
-            "LlmBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "type": "object",
-                "properties": {
-                  "run_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  },
-                  "session_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  },
-                  "engine_session_id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "title": {
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "summary": {
-                    "default": "",
-                    "type": "string",
-                    "maxLength": 500
-                  },
-                  "last_user_text": {
-                    "default": "",
-                    "type": "string",
-                    "maxLength": 500
-                  }
-                },
-                "required": [
-                  "run_id",
-                  "engine_session_id"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "description": "{ detail }"
-          }
-        }
-      }
-    },
     "/web/search": {
       "post": {
         "tags": [
@@ -1925,18 +1910,23 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "requirements": {
-                    "maxItems": 10,
+                    "maxItems": 12,
                     "type": "array",
                     "items": {
                       "type": "string",
                       "enum": [
                         "files",
                         "shell",
+                        "session-shell-v1",
                         "browser",
                         "desktop",
                         "phone",
                         "always-on-v1",
                         "preflight-v1",
+                        "vnc",
+                        "coding-cli:codex",
+                        "coding-cli:cursor",
+                        "coding-cli:claude",
                         "browser-test",
                         "browser-test-task-v1",
                         "browser-test-handoff-v1",
@@ -2608,45 +2598,6 @@
         }
       }
     },
-    "/device/llm-token": {
-      "post": {
-        "tags": [
-          "device"
-        ],
-        "summary": "电脑换取访问模型代理的短期令牌",
-        "security": [
-          {
-            "DeviceSignature": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "type": "object",
-                "properties": {
-                  "bot_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "description": "{ detail }"
-          }
-        }
-      }
-    },
     "/models": {
       "get": {
         "tags": [
@@ -2751,26 +2702,7 @@
                   },
                   "runtime": {
                     "type": "string",
-                    "enum": [
-                      "pi",
-                      "cursor",
-                      "codex"
-                    ]
-                  },
-                  "cli_profile": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500
-                  },
-                  "cli_directory": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
-                  },
-                  "cli_device_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    "const": "pi"
                   },
                   "avatar": {
                     "type": "object",
@@ -2941,26 +2873,7 @@
                   },
                   "runtime": {
                     "type": "string",
-                    "enum": [
-                      "pi",
-                      "cursor",
-                      "codex"
-                    ]
-                  },
-                  "cli_profile": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500
-                  },
-                  "cli_directory": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
-                  },
-                  "cli_device_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    "const": "pi"
                   },
                   "avatar": {
                     "type": "object",
@@ -4149,70 +4062,6 @@
         }
       }
     },
-    "/llm/v1/systemone": {
-      "post": {
-        "tags": [
-          "llm"
-        ],
-        "summary": "决策代理：把 System One 请求转到已配置的 SaaS JEV",
-        "security": [
-          {
-            "LlmBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "type": "object",
-                "properties": {
-                  "state": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {}
-                      },
-                      {
-                        "type": "array",
-                        "items": {}
-                      }
-                    ]
-                  },
-                  "questions": {
-                    "type": "object",
-                    "propertyNames": {
-                      "type": "string"
-                    },
-                    "additionalProperties": {}
-                  }
-                },
-                "required": [
-                  "state",
-                  "questions"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "description": "{ detail }"
-          }
-        }
-      }
-    },
     "/llm/v1/responses": {
       "post": {
         "tags": [
@@ -4941,101 +4790,6 @@
         }
       }
     },
-    "/admin/api/jev": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "SaaS JEV 配置（不含密钥）",
-        "security": [
-          {
-            "UserBearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "description": "{ detail }"
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "保存 SaaS JEV；密钥留空则保持不变",
-        "security": [
-          {
-            "UserBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$schema": "https://json-schema.org/draft/2020-12/schema",
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  },
-                  "base_url": {
-                    "default": "",
-                    "type": "string",
-                    "maxLength": 300
-                  },
-                  "model": {
-                    "default": "jev-latest",
-                    "type": "string",
-                    "maxLength": 80
-                  },
-                  "api_key": {
-                    "type": "string",
-                    "maxLength": 500
-                  }
-                },
-                "required": [
-                  "enabled"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "description": "{ detail }"
-          }
-        }
-      }
-    },
-    "/admin/api/jev/test": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "测试已保存的 JEV 连接",
-        "security": [
-          {
-            "UserBearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "description": "{ detail }"
-          }
-        }
-      }
-    },
     "/admin/api/composio": {
       "get": {
         "tags": [
@@ -5490,7 +5244,7 @@
       "LlmBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "POST /device/llm-token 签发的短期模型代理令牌"
+        "description": "云端 Worker 为单次运行签发的短期内部智能体代理令牌"
       },
       "DeviceSignature": {
         "type": "apiKey",

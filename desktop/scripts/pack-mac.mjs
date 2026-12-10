@@ -49,7 +49,11 @@ await sign({
   identityValidation: false,
   preAutoEntitlements: false,
   preEmbedProvisioningProfile: false,
-  binaries: [resolve(app, 'Contents/Resources/runtime/bin/node'), resolve(app, 'Contents/Resources/runtime/keychain')],
+  binaries: [
+    resolve(app, 'Contents/Resources/runtime/bin/node'),
+    resolve(app, 'Contents/Resources/runtime/keychain'),
+    resolve(app, 'Contents/Resources/runtime/computer-use'),
+  ],
   optionsForFile: () => ({ entitlements: jit, hardenedRuntime: true, timestamp: 'none' }),
 });
 

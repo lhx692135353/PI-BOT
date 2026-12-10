@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -187,6 +189,7 @@ fun SettingsScreen(
                 if (cloud == null && devices.none { it.revokedAt == null }) Text("在 Mac 或 Linux 上安装 Pi Bot，并用同一个账号登录，即可添加执行电脑。", color = Muted, fontSize = 14.sp)
                 for (d in devices.filter { it.revokedAt == null }.distinctBy { it.id }) {
                     Item(d.label, "${when (d.platform) { "linux" -> "Linux"; "darwin" -> "macOS"; "win32" -> "Windows"; else -> "未知平台" }} · ${if (d.online) "在线" else "离线"}")
+                    DeviceCapabilityTags(d)
                     TextButton(onClick = { onPhone(d.id) }) { Text("手机画面与控制") }
                     TextButton(onClick = { removing = d }) { Text("解绑", color = Danger) }
                 }
@@ -215,6 +218,47 @@ fun SettingsScreen(
         dismissButton = { TextButton(onClick = { removing = null }) { Text("取消") } },
     ) }
     if (changing) PasswordDialog(repository) { changing = false }
+}
+
+private val deviceCapabilityLabels = mapOf(
+    "files" to "文件",
+    "shell" to "命令执行",
+    "session-shell-v1" to "终端会话",
+    "browser" to "浏览器",
+    "desktop" to "桌面",
+    "coding-cli:codex" to "Codex CLI",
+    "coding-cli:cursor" to "Cursor CLI",
+    "coding-cli:claude" to "Claude CLI",
+    "phone" to "手机控制",
+)
+
+internal fun liveDeviceCapabilityLabels(device: Device): List<String> {
+    if (!device.online || device.revokedAt != null) return emptyList()
+    return deviceCapabilityLabels.mapNotNull { (feature, label) ->
+        label.takeIf { feature in device.capabilities }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DeviceCapabilityTags(device: Device) {
+    val labels = liveDeviceCapabilityLabels(device)
+    if (labels.isEmpty()) return
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (label in labels) {
+            Text(
+                text = label,
+                modifier = Modifier.background(AccentSoft, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                color = Ink,
+                fontSize = 12.sp,
+            )
+        }
+    }
 }
 
 @Composable

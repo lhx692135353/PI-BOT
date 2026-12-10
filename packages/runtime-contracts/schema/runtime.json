@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "error_codes": [
     "invalid_request",
     "unauthorized",
@@ -12,6 +12,10 @@
     "session_expired",
     "session_occupied",
     "transport_closed",
+    "node_offline",
+    "node_reconnecting",
+    "node_permission_denied",
+    "desktop_takeover_active",
     "cancelled",
     "result_unknown",
     "internal"

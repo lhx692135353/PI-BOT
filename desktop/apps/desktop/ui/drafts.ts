@@ -1,5 +1,5 @@
 import type {ArtifactRef} from '../../../packages/protocol/src/index.js';
-import type { ChatImage } from '@pi-bot/agent/images';
+import type { ChatImage } from '@pi-bot/runtime-contracts';
 
 export interface Draft { text: string; images: ChatImage[]; documents?:ArtifactRef[] }
 const key = 'pi-bot.message-drafts.v1';

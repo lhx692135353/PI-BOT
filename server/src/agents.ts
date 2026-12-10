@@ -7,9 +7,8 @@ import { fail, type Database, type Row, type Tx } from "./db.js";
 import type { Settings } from "./config.js";
 import type { Hub } from "./hub.js";
 import type { LlmClaims } from "./security.js";
-import { CLI_OFFLINE, isCliRuntime } from "./cli.js";
 import { ACTIVE, MAX_DELEGATION_DEPTH, delegationChain, insertRun, resolveModel, finishRun } from "./bots.js";
-import { cancelRun, dispatchDevice } from "./runs.js";
+import { cancelRun } from "./runs.js";
 import { AutomationScheduler } from "./automations.js";
 import { TASK_CONCURRENCY, resumeExecution } from "./scheduling.js";
 
@@ -59,7 +58,6 @@ export async function callerRun(tx: Tx, userId: string, claims: LlmClaims, runId
     run.user_id !== userId ||
     run.bot_id !== claims.bot ||
     run.executor !== claims.src ||
-    (claims.src === "device" && run.device_id !== claims.did) ||
     !ACTIVE.includes(run.status)
   )
     fail(404, "当前运行不存在或已结束");
@@ -140,19 +138,16 @@ export async function createTask(
     fail(409, `「${target.name}」正在等你完成另一项任务，同步等待会互相卡住${depth === 0 ? "；可以改用 wait=false" : "，请自己完成"}`);
   const { n } = (await tx.one("SELECT count(*) AS n FROM agent_tasks WHERE parent_run_id=$1", [parent.run_id]))!;
   if (n >= MAX_TASKS_PER_RUN) fail(422, `本次任务已委托 ${MAX_TASKS_PER_RUN} 次，达到上限，请自己完成剩余部分`);
-  if (body.browser_test_origin !== undefined && (kind !== "background" || isCliRuntime(target.runtime)))
-    fail(422, "浏览器测试需要由 Pi 智能体安排为端侧后台任务");
+  if (body.browser_test_origin !== undefined && kind !== "background")
+    fail(422, "浏览器测试需要安排为后台任务");
   if (body.browser_test_visible && body.browser_test_origin === undefined) fail(422, "显示测试窗口需要指定测试站点");
-  if (body.electron_test && (body.browser_test_origin || kind !== "background" || isCliRuntime(target.runtime)))
-    fail(422, "Electron 测试需要由 Pi 智能体安排为独立端侧任务");
-  if (isCliRuntime(target.runtime) && (!target.cli_device_id || body.device_id && body.device_id !== target.cli_device_id)) fail(422,"CLI 智能体只能使用其绑定电脑，请确认目标");
-  const routing = isCliRuntime(target.runtime)
-    ? await taskRouting(tx,userId,parent,{...body,execution:"device",device_id:target.cli_device_id})
-    : body.browser_test_origin !== undefined
+  if (body.electron_test && (body.browser_test_origin || kind !== "background"))
+    fail(422, "Electron 测试需要安排为独立后台任务");
+  const routing = body.browser_test_origin !== undefined
     ? await browserTestRouting(tx, settings, hub, userId, parent, { ...body, browser_test_origin: body.browser_test_origin })
     : body.electron_test ? await electronTestRouting(tx, hub, userId, parent, { ...body, electron_test: body.electron_test })
     : await taskRouting(tx,userId,parent,body);
-  if (!isCliRuntime(target.runtime)) {
+  {
     const original = body.resumed_from ? await tx.one("SELECT routing FROM agent_tasks WHERE task_id=$1 AND user_id=$2", [body.resumed_from,userId]) : null;
     routing.pstack_enabled = original ? original.routing?.pstack_enabled === true : (await tx.get("users", userId))?.pstack_enabled === true;
     routing.coding = body.coding === true;
@@ -220,12 +215,7 @@ export async function startTask(tx: Tx, hub: Hub, task: Row, settings?:Settings)
     await failQueued(tx, task, "管理员尚未配置可用模型");
     return null;
   }
-  if (isCliRuntime(target.runtime)) {
-    if (!target.cli_device_id) { await failQueued(tx, task, "CLI 智能体尚未绑定电脑"); return null; }
-    const pinned = { execution: "device", device_id: target.cli_device_id, operation_target: `device:${target.cli_device_id}` };
-    await tx.update("agent_tasks", task.task_id, pinned);
-    Object.assign(task, pinned);
-  } else if (task.routing) {
+  if (task.routing) {
     try {
       const location = await resolveTaskTarget(tx,settings,hub,task.user_id,target.slug,task.routing);
       await tx.update("agent_tasks",task.task_id,location);
@@ -237,10 +227,9 @@ export async function startTask(tx: Tx, hub: Hub, task: Row, settings?:Settings)
     }
   }
   const conn = hub.device(task.user_id,task.device_id);
-  if (isCliRuntime(target.runtime) && !conn) { await failQueued(tx, task, CLI_OFFLINE); return null; }
   if(task.execution==="device"&&!conn){await failQueued(tx,task,"指定电脑已离线，本次操作未执行");return null;}
   const parent = await tx.get("bot_runs", task.parent_run_id);
-  if (parent?.execution_policy === "device_only" && (!conn?.capabilities?.includes("always-on-v1") || parent.cancel_requested || !ACTIVE.includes(parent.status))) return null;
+  if (parent?.execution_policy === "device_only" && (parent.cancel_requested || !ACTIVE.includes(parent.status))) return null;
   const run = await insertRun(tx, {
     userId: task.user_id,
     botId: target.bot_id,
@@ -249,6 +238,7 @@ export async function startTask(tx: Tx, hub: Hub, task: Row, settings?:Settings)
     computer: task.execution === "device" && conn ? { deviceId: conn.deviceId } : null,
     targetDeviceId: task.execution === "device" ? task.device_id : null,
     operationTarget:task.operation_target,
+    defaultTarget:task.default_target ?? task.operation_target,
     origin: "agent",
     taskId: task.task_id,
     fromBotId: task.parent_bot_id,
@@ -403,7 +393,6 @@ export class AgentDispatcher {
   }
   async once() {
     await this.reconcile();
-    await this.dispatchConversations();
     await this.startQueued();
     await this.deliverReports();
     await Promise.all([this.forwardCancels(), this.forwardInstructions()]);
@@ -457,21 +446,19 @@ export class AgentDispatcher {
     for (const { task_id } of queued) {
       if (this.stopped) return;
       try {
-        const run = await this.db.tx(async (tx) => {
+        await this.db.tx(async (tx) => {
           const t = await tx.get("agent_tasks",task_id);
           return t ? startTask(tx, this.hub, t,this.s) : null;
         });
-        if (run?.executor === "device") await dispatchDevice(this.db, this.s, this.hub, run.run_id);
       } catch (error) {
         if (error instanceof RemotePreparationRequired && this.hub.prepareRemote) {
           try {
             const task = await this.db.tx(tx => tx.get("agent_tasks",task_id));
             await this.hub.prepareRemote(task.user_id);
-            const run = await this.db.tx(async tx => {
+            await this.db.tx(async tx => {
               const current = await tx.get("agent_tasks",task_id);
               return current ? startTask(tx,this.hub,current,this.s) : null;
             });
-            if (run?.executor === "device") await dispatchDevice(this.db,this.s,this.hub,run.run_id);
           } catch (preparationError) {
             await this.db.tx(async tx => {
               const current = await tx.one("SELECT * FROM agent_tasks WHERE task_id=$1 AND status='queued' AND child_run_id IS NULL FOR NO KEY UPDATE SKIP LOCKED",[task_id]);
@@ -535,7 +522,6 @@ export class AgentDispatcher {
           }
           return report;
         });
-        if (run?.executor === "device") await dispatchDevice(this.db, this.s, this.hub, run.run_id);
       } catch {
         console.error("agent report delivery failed");
       }
@@ -544,7 +530,7 @@ export class AgentDispatcher {
   private async forwardCancels() {
     const runs = await this.db.tx((tx) =>
       tx.rows(
-        "SELECT run_id, user_id, device_id, executor FROM bot_runs WHERE cancel_requested AND origin='agent' AND status = ANY($1)",
+        "SELECT run_id FROM bot_runs WHERE cancel_requested AND origin='agent' AND status = ANY($1)",
         [ACTIVE],
       ),
     );
@@ -552,58 +538,31 @@ export class AgentDispatcher {
     for (const id of this.cancelSent) if (!live.has(id)) this.cancelSent.delete(id);
     await Promise.all(runs.map(async r => {
       if (this.cancelSent.has(r.run_id)) return;
-      if (r.executor === "cloud") {
-        try {
-          const response = await fetch(`${this.s.runnerUrl}/runs/${r.run_id}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${this.s.runnerToken}` }, signal: AbortSignal.timeout(5000) });
-          if (response.ok) this.cancelSent.add(r.run_id);
-        } catch { /* Retry on the next pass. */ }
-        return;
-      }
-      const conn = this.hub.device(r.user_id,r.device_id);
-      if (!conn || conn.deviceId !== r.device_id) return;
-      conn.send({ type: "cancel", run_id: r.run_id });
-      this.cancelSent.add(r.run_id);
+      try {
+        const response = await fetch(`${this.s.runnerUrl}/runs/${r.run_id}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${this.s.runnerToken}` }, signal: AbortSignal.timeout(5000) });
+        if (response.ok) this.cancelSent.add(r.run_id);
+      } catch { /* Retry on the next pass. */ }
     }));
   }
 
-  private async dispatchConversations() {
-    const runs = await this.db.tx(tx => tx.rows("SELECT run_id FROM bot_runs WHERE executor='device' AND status='queued' ORDER BY (execution_policy='device_only'), (origin='report'), created_at LIMIT 100"));
-    for (const r of runs) {
-      try { await dispatchDevice(this.db,this.s,this.hub,r.run_id); }
-      catch (error) {
-        if (error instanceof RemotePreparationRequired && this.hub.prepareRemote) {
-          const run = await this.db.tx(tx => tx.get("bot_runs",r.run_id));
-          try { await this.hub.prepareRemote(run.user_id); await dispatchDevice(this.db,this.s,this.hub,r.run_id); }
-          catch (e) { await this.db.tx(tx => finishRun(tx,r.run_id,"failed",e instanceof Error ? e.message : "云端执行环境不可用")); }
-        }
-      }
-    }
-  }
   private async forwardInstructions() {
-    const pending = await this.db.tx(tx => tx.rows(`SELECT i.*, r.run_id, r.executor, r.device_id, r.user_id
+    const pending = await this.db.tx(tx => tx.rows(`SELECT i.*, r.run_id
       FROM agent_task_instructions i JOIN agent_tasks t USING(task_id)
       JOIN bot_runs r ON r.run_id=t.child_run_id
       WHERE i.delivered_at IS NULL AND r.status IN ('running','waiting_approval') AND NOT r.cancel_requested
       ORDER BY i.created_at LIMIT 100`));
     const byRun = new Map<string, Row[]>();
     for (const i of pending) byRun.set(i.run_id, [...byRun.get(i.run_id) ?? [], i]);
-    // Preserve each run's instruction order without blocking other runs on a failed transport.
     await Promise.all([...byRun.values()].map(async instructions => {
       for (const i of instructions) {
-        if (i.executor === "device") {
-          const conn = this.hub.device(i.user_id,i.device_id);
-          if (!conn || conn.deviceId !== i.device_id) return;
-          conn.send({ type: "task_message", run_id: i.run_id, instruction_id: i.instruction_id, text: i.text });
-        } else {
-          try {
-            const response = await fetch(`${this.s.runnerUrl}/runs/${i.run_id}/messages`, {
-              method: "POST", headers: { Authorization: `Bearer ${this.s.runnerToken}`, "Content-Type": "application/json" },
-              body: JSON.stringify({ id: i.instruction_id, text: i.text }), signal: AbortSignal.timeout(5000),
-            });
-            if (!response.ok) return;
-            await this.db.tx(tx => tx.rows("UPDATE agent_task_instructions SET delivered_at=now() WHERE instruction_id=$1", [i.instruction_id]));
-          } catch { return; /* Retry the durable inbox on the next pass. */ }
-        }
+        try {
+          const response = await fetch(`${this.s.runnerUrl}/runs/${i.run_id}/messages`, {
+            method: "POST", headers: { Authorization: `Bearer ${this.s.runnerToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ id: i.instruction_id, text: i.text }), signal: AbortSignal.timeout(5000),
+          });
+          if (!response.ok) return;
+          await this.db.tx(tx => tx.rows("UPDATE agent_task_instructions SET delivered_at=now() WHERE instruction_id=$1", [i.instruction_id]));
+        } catch { return; /* Retry the durable inbox on the next pass. */ }
       }
     }));
   }

@@ -1,17 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { fail, type Row, type Tx } from './db.js';
 
-const capabilityFor = (name: string) => ({web_search:'search',composio_execute:'connector',run_command:'shell',bash:'shell',shell:'shell',read_file:'files',write_file:'files',edit_file:'files',list_files:'files',search_files:'files',file_bytes:'files',file_fetch:'files',document_read:'files',document_write:'files',document_edit:'files',electron_test:'desktop',read:'files',write:'files',edit:'files',ls:'files',find:'files',grep:'files',browser:'browser',browser_test:'browser',desktop:'desktop'} as Record<string,string>)[name];
+const capabilityFor = (name: string) => ({web_search:'search',composio_execute:'connector',run_command:'shell',command_exec:'shell',command_poll:'shell',coding_cli:'shell',phone_adb:'phone',bash:'shell',shell:'shell',read_file:'files',write_file:'files',edit_file:'files',list_files:'files',search_files:'files',file_transfer:'files',file_bytes:'files',file_fetch:'files',document_read:'files',document_write:'files',document_edit:'files',electron_test:'desktop',desktop_screenshot:'desktop',desktop_input:'desktop',read:'files',write:'files',edit:'files',ls:'files',find:'files',grep:'files',browser:'browser',browser_test:'browser',desktop:'desktop'} as Record<string,string>)[name];
 /** Append observations; contradictory evidence never erases earlier observations. */
 export async function recordEndpointExperience(tx: Tx, run: Row, tools: Row[]) {
-  if (run.lane !== 'task' || ! /^(cloud|(device|remote):[0-9a-f-]{36})$/.test(run.operation_target ?? '')) return;
+  if (run.lane !== 'task') return;
   for (const tool of tools) {
+    const target = typeof tool.target_id === 'string' && /^(cloud|(device|remote):[0-9a-f-]{36})$/.test(tool.target_id)
+      ? tool.target_id
+      : typeof run.operation_target === 'string' && /^(cloud|(device|remote):[0-9a-f-]{36})$/.test(run.operation_target)
+        ? run.operation_target
+        : undefined;
+    if (!target) continue;
     const capability = capabilityFor(tool.name);
     if (!capability || !['completed','failed'].includes(tool.state)) continue;
     // Paths come only from completed file operations, never requested routing paths or tool manifests.
     const path = capability === 'files' && typeof tool.observed_path === 'string' ? tool.observed_path : null;
     const data = {
-      evidence_id:randomUUID(),bot_id:run.bot_id,run_id:run.run_id,target:run.operation_target,
+      evidence_id:randomUUID(),bot_id:run.bot_id,run_id:run.run_id,target,
       capability,path,outcome:tool.state === 'completed' ? 'observed' : 'conflict',
       evidence:{tool_call_id:tool.id,tool:tool.name,state:tool.state,summary:tool.summary,source:'execution_tool_event'},
     };

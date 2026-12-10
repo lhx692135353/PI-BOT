@@ -7,9 +7,20 @@ import { homedir } from 'node:os';
 import { commandShell } from './platform.js';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep, parse } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { Type } from 'typebox';
 import { deviceResources, type WaitReason } from './resource-lock.js';
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+
+export interface LocalNodeTool {
+  name: string;
+  label: string;
+  description: string;
+  execute(
+    id: string,
+    args: any,
+    signal?: AbortSignal,
+    update?: unknown,
+    ctx?: unknown,
+  ): Promise<{ content: { type: 'text'; text: string }[]; details: Record<string, unknown> }>;
+}
 
 export const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const READ_LIMIT = 256 * 1024;
@@ -183,11 +194,10 @@ export interface ToolHooks {
   /** Resolves true when the user approves access to a path outside the library. */
   requestOutside(path: string, reason: string, signal?: AbortSignal, access?: 'read' | 'write' | 'execute', resourceType?: 'file' | 'directory'): Promise<boolean | 'saved'>;
 }
-export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition[] {
-  const tools: ToolDefinition[] = [
+export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): LocalNodeTool[] {
+  const tools: LocalNodeTool[] = [
     {
       name: 'list_files', label: '查看目录', description: '列出目录内容。路径默认是资料库根目录；资料库以外的路径需要先获批准。',
-      parameters: Type.Object({ path: Type.Optional(Type.String()) }),
       execute: async (_id, args: any) => {
         const dir = await sandbox.resolve(args.path ?? '.', { mustExist: true });
         const entries = await listDir(dir);
@@ -196,7 +206,6 @@ export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition
     },
     {
       name: 'read_file', label: '读取文件', description: '读取 UTF-8 文本文件，最多 256KB；可用 offset/limit 按行分段读取。',
-      parameters: Type.Object({ path: Type.String(), offset: Type.Optional(Type.Integer({ minimum: 1 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 5000 })) }),
       execute: async (_id, args: any) => {
         const file = await sandbox.resolve(args.path, { mustExist: true });
         const s = await stat(file);
@@ -214,7 +223,6 @@ export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition
     },
     {
       name: 'search_files', label: '搜索文件', description: '在目录中按正则搜索文件内容，可用 glob 过滤文件名（如 **/*.md）。返回最多 100 条匹配。',
-      parameters: Type.Object({ pattern: Type.String({ minLength: 1, maxLength: 500 }), path: Type.Optional(Type.String()), glob: Type.Optional(Type.String({ maxLength: 200 })) }),
       execute: async (_id, args: any, signal) => {
         const dir = await sandbox.resolve(args.path ?? '.', { mustExist: true });
         let regex: RegExp;
@@ -238,7 +246,6 @@ export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition
     },
     {
       name: 'write_file', label: '写入文件', description: '创建或覆盖 UTF-8 文本文件，自动创建上级目录。产出的文件默认保存在资料库内。',
-      parameters: Type.Object({ path: Type.String(), content: Type.String({ maxLength: 2_000_000 }) }),
       execute: async (_id, args: any) => {
         const file = await sandbox.resolve(args.path, { access: 'write' });
         await mkdir(dirname(file), { recursive: true });
@@ -250,7 +257,6 @@ export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition
     },
     {
       name: 'edit_file', label: '修改文件', description: '把文件中的 old_text 精确替换为 new_text。old_text 必须唯一，除非 replace_all 为 true。',
-      parameters: Type.Object({ path: Type.String(), old_text: Type.String({ minLength: 1 }), new_text: Type.String(), replace_all: Type.Optional(Type.Boolean()) }),
       execute: async (_id, args: any) => {
         const file = await sandbox.resolve(args.path, { mustExist: true, access: 'write' });
         const content = await readFile(file, 'utf8');
@@ -263,7 +269,6 @@ export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition
     },
     {
       name: 'run_command', label: '执行命令', description: `在执行电脑上用 ${commandShell()} 执行命令，默认工作目录是资料库。返回退出码和最后 30000 个字符输出。不要执行破坏性或需要交互的命令。`,
-      parameters: Type.Object({ command: Type.String({ minLength: 1, maxLength: 20000 }), cwd: Type.Optional(Type.String()), timeout_seconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 600 })) }),
       execute: async (_id, args: any, signal) => {
         const cwd = await sandbox.resolve(args.cwd ?? '.', { mustExist: true, access: 'execute' });
         const r = await runCommand(args.command, cwd, (args.timeout_seconds ?? 120) * 1000, signal, () => hooks.started?.(_id));
@@ -272,7 +277,6 @@ export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition
     },
     {
       name: 'request_outside_access', label: '申请访问', description: '仅申请本次执行电脑本机资料库以外的文件或目录访问，不授予 SSH 远端主机权限；不能传 host:path 或 ssh:// 地址，也不能去掉主机名后当作本机路径申请。access 默认为 read（可选择 write 或 execute）。读取授权不含写入或命令；读、写和命令权限分别保存，不互相包含。命令授权仅针对启动目录，不隔离命令的文件访问。',
-      parameters: Type.Object({ path: Type.String({ minLength: 1 }), reason: Type.String({ minLength: 1, maxLength: 1000 }), access: Type.Optional(Type.Union([Type.Literal('read'),Type.Literal('write'),Type.Literal('execute')])) }),
       execute: async (_id, args: any, signal) => {
         const full = await sandbox.canonical(args.path), access = args.access ?? 'read';
         if (full === parse(full).root || full === resolve(homedir())) throw new Error('请指定具体资源，不能授权整个磁盘或主目录');
@@ -285,7 +289,7 @@ export function libraryTools(sandbox: Sandbox, hooks: ToolHooks): ToolDefinition
         return text(`用户已批准 ${access} 访问 ${full}（${approved === 'saved' ? '已保存，每次使用仍会校验，可在设置中撤销' : '本次任务有效'}）`);
       },
     },
-  ] as ToolDefinition[];
+  ];
   return tools.map(tool => {
     if (tool.name === 'request_outside_access') return tool;
     return { ...tool, execute: async (id, args, signal, update, ctx) => {

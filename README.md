@@ -1,13 +1,13 @@
 # Pi Bot
 
-一个可以自托管的个人 Bot 平台：每个 Bot 有独立的人设、角色形象、长期记忆和连续时间线。Mac 或 Linux 为 Bot 提供工作电脑，Android 与 iOS（iPhone / iPad）用于随时聊天、查看结果与处理审批。
+一个可以自托管的个人 Bot 平台：每个 Bot 有独立的人设、角色形象、长期记忆和连续时间线。智能体大脑统一运行在云端，用户的 macOS、Windows 或 Linux 客户端作为为 Bot 配备的电脑外设节点提供文件、终端、浏览器、桌面操控与本机编程 CLI 能力；Android 与 iOS（iPhone / iPad）用于随时聊天、查看结果与处理审批。
 
 项目采用 [Apache License 2.0](LICENSE)。目前由 [@lhx692135353](https://github.com/lhx692135353) 个人维护，欢迎通过 Issue 和 Pull Request 参与。
 
 ## 能做什么
 
 - **多 Bot 与长期记忆**：为不同任务设置人设、模型和角色形象，沿同一条时间线持续协作。
-- **Mac / Linux 工作电脑**：在 `~/pi-bot/<slug>/` 中读写文件、执行命令；访问资料库外路径需要审批。
+- **配备的电脑外设节点（macOS / Windows / Linux & 云端虚机）**：在 `~/pi-bot/<slug>/` 中读写文件、执行抗闪断的会话化终端命令、驱动受控浏览器与桌面键鼠操控（Computer Use，支持悬浮窗及 `Cmd/Ctrl+Shift+Esc` 一键人工接管），并可按需调用本机 `codex` / `cursor` / `claude` CLI；访问资料库外路径或首次操控实体电脑桌面需要审批，且支持单次任务跨多台电脑协同与跨机直接传文件。
 - **手机协作**：聊天、查看任务进展、批准请求，按文件来源浏览各机器的资料库。
 - **图片聊天**：Mac、Linux、Android 和 iOS 可上传、预览和发送图片，也可只发图片；支持 JPEG、PNG、WebP、GIF，单条消息最多 10 件附件（图片和文件合计），单张原图不超过 20 MB、图片原图合计不超过 32 MB。图片理解需要配置支持视觉输入的模型。
 - **后台任务与目标**：对话过程中安排后台任务；每个智能体可以有自己的目标，由云端定期调度可用机器对照现状并推进，有新进展才发到聊天里。
@@ -26,16 +26,18 @@ Mac / Linux / Android / iOS ── API + 管理后台 ── PostgreSQL
                            └── Worker ── Runner（云端对话、任务与统一调度）
 ```
 
-对话、人设、记忆和目标统一保存在云端。每个新任务默认优先发起请求的电脑，再选择同账号其他满足能力与资源要求的在线电脑，最后使用已启用的云端执行环境。手机优先最近使用的桌面电脑，目标检查记住创建时的来源电脑偏好。用户明确指定机器时严格遵守，不可用就说明原因。任务启动后保持本次节点，中断后先核实操作结果。文件保留真实来源，各机器之间不会自动同步。
+对话、模型推理和任务编排均在云端；只在需要文件、终端或界面操作时调用电脑节点。调度按来源和能力选择默认节点，任务也可以按文件来源或用户指定切换目标；节点不可用时不把原操作悄悄改派。客户端资料库中由节点工具产生的文件可以镜像到云端供离线预览，这不是跨电脑的双向同步。
+
+本次升级不保留双轨执行：先结束旧版运行并备份数据库，再同步升级 API、Worker、Runner 和桌面端。`0040` 将原 Cursor / Codex Bot 迁移为标准 Bot，保留聊天历史与原电脑、目录和配置记录。旧版桌面端需要升级才能提供电脑操作。验证步骤见 [升级与验收记录](walkthrough.md)。
 
 | 目录 | 用途 |
 | --- | --- |
 | [server](server/README.md) | Node.js 24、Fastify、PostgreSQL；API、Worker、Runner、部署说明 |
 | [admin](admin) | React 管理后台，由 API 在 `/admin/` 提供 |
-| [desktop](desktop/README.md) | Electron + React 的 macOS / Linux 客户端与独立执行服务 |
+| [desktop](desktop/README.md) | Electron + React 的 macOS / Windows / Linux 客户端与瘦外设节点服务（`NodeDaemon`） |
 | [android](android/README.md) | Kotlin + Jetpack Compose 的 Android 客户端 |
 | [ios](ios/README.md) | SwiftUI 的 iPhone / iPad 客户端 |
-| [packages/agent](packages/agent/README.md) | 电脑与云端共用的 agent、记忆和私有 skills |
+| [packages/agent](packages/agent/README.md) | 云端唯一 Agent Harness、跨节点工具集、记忆与私有 skills |
 | [packages/a2ui](packages/a2ui/README.md) | 共享交互工具协议与 Web 渲染器 |
 | [packages/bot-face](packages/bot-face) | 共享角色规格、动画引擎与渲染器 |
 | [boards](boards/esp32-s3-touch-lcd-2.8c/README.md) | ESP32-S3 桌面屏 |

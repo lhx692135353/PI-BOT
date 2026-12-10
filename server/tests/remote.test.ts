@@ -118,11 +118,11 @@ test("cloud task tools include file search and keep GUI tools behind environment
   assert.equal(remoteActionArgs.search_files.safeParse({}).success, false);
   const bot = { name: "助手", persona: "", slug: "helper" };
   const chat = systemPrompt(bot, "", "cloud", { lane: "conversation" });
-  assert.match(chat, /云端后台和用户电脑后台都能列出、读取、搜索、写入文件并执行命令/);
+  assert.match(chat, /对话由云端统一 Agent Harness 处理/);
   assert.match(chat, /start_task/);
-  assert.doesNotMatch(chat, /search_files|run_command/);
-  assert.match(systemPrompt(bot, "", "cloud", { lane: "task", remote: { backend: "local", root: "/data" } }), /这个环境没有浏览器和桌面/);
-  assert.match(systemPrompt(bot, "", "device", { lane: "task" }), /你可以列出、读取、搜索、写入资料库文件并执行终端命令/);
+  assert.doesNotMatch(chat, /search_files|command_exec/);
+  assert.match(systemPrompt(bot, "", "cloud", { lane: "task", remote: { backend: "local", root: "/data" } }), /\/data\/helper/);
+  assert.match(systemPrompt(bot, "", "cloud", { lane: "task" }), /读写搜索文件.*command_exec/);
 });
 test("vault domains isolate SSH secrets from model credentials", () => {
   const dir = tempDir();
@@ -813,7 +813,7 @@ test(
         prompt: async () => {
           assert.ok(options.tools.some((t) => t.name === "browser"));
           assert.ok(options.tools.some((t) => t.name === "desktop_screenshot"));
-          const tool = options.tools.find((t) => t.name === "run_command")!;
+          const tool = (options.tools.find((t) => t.name === "command_exec") ?? options.tools.find((t) => t.name === "run_command"))!;
           const result = await tool.execute(
             "worker-op",
             { command: "printf remote" },

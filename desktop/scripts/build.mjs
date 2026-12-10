@@ -14,8 +14,10 @@ const icon = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/build-icon
 if (icon.status !== 0) process.exit(icon.status ?? 1);
 if (process.platform === 'darwin') {
   mkdirSync('native/dist', { recursive: true });
-  const result = spawnSync('xcrun', ['swiftc', '-O', 'native/Keychain.swift', '-o', 'native/dist/keychain'], { stdio: 'inherit' });
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  for (const [src, out] of [['native/Keychain.swift', 'native/dist/keychain'], ['native/ComputerUse.swift', 'native/dist/computer-use']]) {
+    const result = spawnSync('xcrun', ['swiftc', '-O', src, '-o', out], { stdio: 'inherit' });
+    if (result.status !== 0) process.exit(result.status ?? 1);
+  }
 }
 await Promise.all([
   bundle({ entryPoints: ['apps/desktop/src/main.ts'], outfile: 'apps/desktop/dist/main.cjs', bundle: true, platform: 'node', format: 'cjs', external: ['electron'], define: { __PI_BOT_BUILD__: JSON.stringify(buildInfo) }, sourcemap: true }),

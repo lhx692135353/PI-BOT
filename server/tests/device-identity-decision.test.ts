@@ -118,17 +118,17 @@ test('AI tool decision prioritizes explicit device, then unique evidence, cloud 
   await assert.rejects(taskRouting(f.tx,u,source,{resource_key:'/actual'}),/归属不明确/);
 });
 
-test('rotated device credentials invalidate existing model tokens while preserving legacy version zero',async()=>{
-  const { issueLlmToken,llmCaller }=await import('../src/security.js');
-  const s={jwtSecret:'test-secret'.repeat(5),llmTokenTtl:60} as any;
-  let version=0;
-  const tx={get:async()=>({user_id:'owner'}),one:async(_sql:string,args:any[])=>args[0]==='device'&&args[1]==='owner'&&args[2]===version?{exists:true}:undefined} as unknown as Tx;
-  const old=await issueLlmToken({sub:'owner',src:'device',did:'device'},s);
-  await llmCaller(tx,{authorization:'Bearer '+old},s);
-  version=1;
-  await assert.rejects(llmCaller(tx,{authorization:'Bearer '+old},s),/设备已解绑/);
-  const current=await issueLlmToken({sub:'owner',src:'device',did:'device',kv:1},s);
-  await llmCaller(tx,{authorization:'Bearer '+current},s);
+test('protocol cutover rejects even a still-valid legacy device model token', async () => {
+  const { SignJWT } = await import('jose');
+  const { issueLlmToken, llmCaller } = await import('../src/security.js');
+  const s = { jwtSecret: 'test-secret'.repeat(5), llmTokenTtl: 60 } as any;
+  const tx = { get: async () => ({ user_id: 'owner' }) } as unknown as Tx;
+  const old = await new SignJWT({ typ: 'llm', src: 'device', did: 'device', kv: 1 })
+    .setProtectedHeader({ alg: 'HS256' }).setSubject('owner').setExpirationTime('1m')
+    .sign(new TextEncoder().encode(s.jwtSecret));
+  await assert.rejects(llmCaller(tx, { authorization: 'Bearer ' + old }, s), /请升级执行端/);
+  const current = await issueLlmToken({ sub: 'owner', src: 'cloud' }, s);
+  await llmCaller(tx, { authorization: 'Bearer ' + current }, s);
 });
 
 test('old signatures fail after public-key rotation and the current key remains usable',async()=>{

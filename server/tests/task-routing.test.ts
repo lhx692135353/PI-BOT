@@ -3,16 +3,15 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Database, type Row } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
-import { Hub, type DeviceConnection } from '../src/hub.js';
+import { Hub } from '../src/hub.js';
 import { settings } from '../src/config.js';
-import { createBot, updateBot, insertRun, finishRun } from '../src/bots.js';
-import { AgentDispatcher, createTask, startTask } from '../src/agents.js';
-import { dispatchDevice, failDeviceRuns } from '../src/runs.js';
-import { resolveTaskTarget, taskRouting, RemotePreparationRequired, resourceSchema } from '../src/targets.js';
-import { manageGoals, AutomationScheduler, saveGoalDecision } from '../src/automations.js';
-import { TEST_DB, resetDatabase, eventually } from './helpers.js';
+import { createBot, insertRun, finishRun } from '../src/bots.js';
+import { createTask, startTask } from '../src/agents.js';
+import { claimExecution } from '../src/scheduling.js';
+import { resolveTaskTarget, taskRouting, resourceSchema } from '../src/targets.js';
+import { TEST_DB, resetDatabase } from './helpers.js';
 
-test('routing rejects ambiguity before insertion and keeps an explicit destination through dispatch', {skip:!TEST_DB}, async t => {
+test('routing rejects ambiguity before insertion, supports multi-computer resources, and re-validates destination on cloud claim', {skip:!TEST_DB}, async t => {
   await resetDatabase(TEST_DB!);
   const db=new Database(TEST_DB!),hub=new Hub(); t.after(()=>db.close()); await migrate(db);
   const user=randomUUID(),a=randomUUID(),b=randomUUID();
@@ -32,19 +31,24 @@ test('routing rejects ambiguity before insertion and keeps an explicit destinati
   await assert.rejects(create({requirements:['shell']}),/执行目标不明确/);
   await assert.rejects(create({device_id:a,requirements:['shell']}),/离线/);
   assert.equal((await db.tx(tx=>tx.one('SELECT count(*) AS n FROM agent_tasks')))!.n,0);
-  const legacy=await db.tx(tx=>tx.insert('agent_tasks',{task_id:randomUUID(),user_id:user,parent_run_id:parent.run_id,parent_bot_id:bot.bot_id,target_bot_id:bot.bot_id,depth:0,mode:'report',kind:'background',task:'old pinned resource',status:'queued',execution:'device',operation_target:'pending',routing:{execution:'auto',requirements:['files'],resources:[{target:'device:'+a}]}}));
-  await failDeviceRuns(db,a);
-  assert.equal((await db.tx(tx=>tx.get('agent_tasks',legacy.task_id))).status,'failed');
   const ca=connect(a);
+  const multi=await create({resources:[{target:'device:'+a},{target:'device:'+b}],requirements:['shell']});
+  const multiRun=await db.tx(async tx=>startTask(tx,hub,await tx.get('agent_tasks',multi.task.id),s));
+  assert.ok(multiRun);
+  assert.equal(multiRun.executor,'cloud');
+  assert.equal(multiRun.default_target,'device:'+[a,b].sort()[0], 'without an explicit pin, the normalized resource order determines the default');
+  await db.tx(tx=>finishRun(tx,multiRun.run_id,'completed',null,'done'));
   const result=await create({device_id:a,requirements:['shell']});
+  assert.equal(result.run!.executor,'cloud');
   hub.detach(ca);sends.length=0;
-  await dispatchDevice(db,s,hub,result.run!.run_id);
+  const claimed=await db.tx(tx=>claimExecution(tx,result.run!.run_id,s,randomUUID(),hub));
+  assert.equal(claimed,null);
   assert.equal((await db.tx(tx=>tx.get('bot_runs',result.run!.run_id))).status,'failed');
   assert.equal(sends.filter(m=>m.type==='run').length,0);
   assert.equal((await db.tx(tx=>tx.get('bot_runs',result.run!.run_id))).device_id,a);
 });
 
-test('routing migration preserves queued destinations, history and checkpoints, and converts goal bindings into preferences',{skip:!TEST_DB},async t=>{
+test('routing migration closes legacy active device runs, preserves checkpoints and converts goal bindings into preferences',{skip:!TEST_DB},async t=>{
   const {readFile,readdir}=await import('node:fs/promises');
   await resetDatabase(TEST_DB!);const db=new Database(TEST_DB!);t.after(()=>db.close());
   const folder=new URL('../migrations/',import.meta.url), user=randomUUID(), device=randomUUID(), bot=randomUUID(), run=randomUUID(), task=randomUUID(), goal=randomUUID(), automation=randomUUID();
@@ -63,15 +67,15 @@ test('routing migration preserves queued destinations, history and checkpoints, 
   });
   await migrate(db);await migrate(db);
   await db.tx(async tx=>{
-    const queued=await tx.get('agent_tasks',task);assert.equal(queued.device_id,device);assert.equal(queued.routing,null);
-    const oldRun=await tx.get('bot_runs',run);assert.equal(oldRun.status,'queued');assert.equal(oldRun.device_id,device);assert.equal(oldRun.routing,null);
+    const queued=await tx.get('agent_tasks',task);assert.equal(queued.device_id,device);assert.equal(queued.status,'failed');assert.equal(queued.default_target,'device:'+device);
+    const oldRun=await tx.get('bot_runs',run);assert.equal(oldRun.status,'failed');assert.equal(oldRun.device_id,device);assert.equal(oldRun.default_target,'device:'+device);
     const saved=await tx.get('bot_goals',goal);assert.equal(saved.routing.execution,'auto');assert.equal(saved.routing.preferred_device_id,device);assert.equal(saved.authorization_scope,'Only own library');assert.deepEqual(saved.checkpoint,{completed:['read data']});assert.equal(saved.checkpoint_target,'device:'+device);
     assert.deepEqual(saved.routing.resources,[{target:'device:'+device}]);
     assert.equal((await tx.get('bot_automations',automation)).operation_target,'device:'+device,'active review keys stay valid');
   });
 });
 
-test('cloud worker finalizes queued routing through authenticated API; file reads retain explicitly selected source',{skip:!TEST_DB},async t=>{
+test('cloud worker finalizes queued device routing through authenticated claim API; file reads retain explicitly selected source',{skip:!TEST_DB},async t=>{
   const {createApp}=await import('../src/app.js');
   const {tempDir,vaultFile}=await import('./helpers.js');
   await resetDatabase(TEST_DB!);const dir=tempDir(),db=new Database(TEST_DB!),hub=new Hub();
@@ -87,12 +91,14 @@ test('cloud worker finalizes queued routing through authenticated API; file read
   const queued=await db.tx(tx=>insertRun(tx,{userId:user,botId:bot.id,requestId:randomUUID(),text:'queued task',computer:null,lane:'task',operationTarget:'cloud',routing:{execution:'device',device_id:a,requirements:['files','shell'],resources:[]}}));
   assert.equal((await app.inject({method:'POST',url:`/internal/runs/${queued.run_id}/claim`,payload:{worker_id:randomUUID()}})).statusCode,401);
   const response=await app.inject({method:'POST',url:`/internal/runs/${queued.run_id}/claim`,headers:{authorization:'Bearer '+s.runnerToken},payload:{worker_id:randomUUID()}});
-  assert.equal(response.statusCode,200,response.body);assert.equal(response.json().run,null);
-  assert.equal((await db.tx(tx=>tx.get('bot_runs',queued.run_id))).device_id,a,'a newly available computer replaces queued cloud selection');
-  await dispatchDevice(db,s,hub,queued.run_id);
-  // The live dispatcher may already hold the claim while constructing context.
-  await eventually(()=>sends.filter(x=>x.message.type==='run').length===1);
-  await dispatchDevice(db,s,hub,queued.run_id);assert.equal(sends.filter(x=>x.message.type==='run').length,1);
+  assert.equal(response.statusCode,200,response.body);
+  assert.equal(response.json().run.run_id,queued.run_id);
+  assert.equal(response.json().run.executor,'cloud');
+  assert.equal(response.json().run.default_target,'device:'+a);
+  assert.equal((await db.tx(tx=>tx.get('bot_runs',queued.run_id))).device_id,a,'cloud worker claim binds the resolved target device');
+  const secondClaim=await app.inject({method:'POST',url:`/internal/runs/${queued.run_id}/claim`,headers:{authorization:'Bearer '+s.runnerToken},payload:{worker_id:randomUUID()}});
+  assert.equal(secondClaim.json().run,null);
+  assert.equal(sends.filter(x=>x.message.type==='run').length,0,'no harness run is sent over /ws/device');
   const sources=(await api('GET',`/bots/${bot.id}/files/sources`)).json().sources;assert.equal(sources.length,2);
   const list=(await api('GET',`/bots/${bot.id}/files?target=device:${b}`)).json();assert.equal(list.target,'device:'+b);
   const content=(await api('GET',`/bots/${bot.id}/files/content?target=device:${b}&path=data.csv`)).json();assert.equal(content.content,b);assert.equal(content.target,'device:'+b);
@@ -135,5 +141,4 @@ test('ownership, capabilities, preflight and outside-library authorization remai
     await assert.rejects(db.tx(tx=>resolveTaskTarget(tx,s,hub,user,bot.slug,{...route('device'),device_id:a,resources})),/电脑已连接.*路径检查未通过/,'old clients without a reason remain supported');
     ca=connect(a);
   });
-
 });

@@ -34,14 +34,19 @@ public struct Device: Decodable, Hashable, Identifiable, Sendable {
     public var id: String
     public var label: String
     public var platform: String
+    public var capabilities: [String]
     public var revokedAt: String?
     public var lastSeenAt: String?
     public var online: Bool
 
-    enum CodingKeys: String, CodingKey { case id, label, platform, revokedAt = "revoked_at", lastSeenAt = "last_seen_at", online }
+    enum CodingKeys: String, CodingKey { case id, label, platform, capabilities, revokedAt = "revoked_at", lastSeenAt = "last_seen_at", online }
 
-    public init(id: String, label: String, platform: String = "darwin", revokedAt: String? = nil, lastSeenAt: String? = nil, online: Bool = false) {
-        self.id = id; self.label = label; self.platform = platform; self.revokedAt = revokedAt; self.lastSeenAt = lastSeenAt; self.online = online
+    private struct CapabilityReport: Decodable {
+        let features: [String]
+    }
+
+    public init(id: String, label: String, platform: String = "darwin", capabilities: [String] = [], revokedAt: String? = nil, lastSeenAt: String? = nil, online: Bool = false) {
+        self.id = id; self.label = label; self.platform = platform; self.capabilities = capabilities; self.revokedAt = revokedAt; self.lastSeenAt = lastSeenAt; self.online = online
     }
 
     public init(from decoder: Decoder) throws {
@@ -49,9 +54,25 @@ public struct Device: Decodable, Hashable, Identifiable, Sendable {
         id = try c.decode(String.self, forKey: .id)
         label = try c.decode(String.self, forKey: .label)
         platform = try c.value(.platform, "darwin")
+        // The device API currently flattens the node's feature report into an array.
+        capabilities = (try? c.decode(CapabilityReport.self, forKey: .capabilities))?.features
+            ?? (try? c.decode([String].self, forKey: .capabilities))
+            ?? []
         revokedAt = try c.decodeIfPresent(String.self, forKey: .revokedAt)
         lastSeenAt = try c.decodeIfPresent(String.self, forKey: .lastSeenAt)
         online = try c.value(.online, false)
+    }
+
+    public var liveCapabilityLabels: [String] {
+        guard online, revokedAt == nil else { return [] }
+        let features = Set(capabilities)
+        let labels = [
+            ("files", "文件"), ("shell", "终端"), ("session-shell-v1", "终端会话"),
+            ("browser", "浏览器"), ("desktop", "桌面操控"),
+            ("coding-cli:codex", "Codex"), ("coding-cli:cursor", "Cursor"), ("coding-cli:claude", "Claude"),
+            ("phone", "手机"),
+        ]
+        return labels.compactMap { features.contains($0.0) ? $0.1 : nil }
     }
 
     public var platformLabel: String {

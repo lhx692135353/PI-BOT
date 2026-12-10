@@ -7,7 +7,7 @@ import { dirname,join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-test('bot editor creates Pi bots without a model selector and preserves existing runtime and model settings',async()=>{
+test('bot editor omits runtime on create and edit, and preserves the model settings on edit',async()=>{
   const here=dirname(fileURLToPath(import.meta.url)),base=join(here,'../test-results');mkdirSync(base,{recursive:true});
   const directory=mkdtempSync(join(base,'bot-editor-'));
   try {

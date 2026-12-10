@@ -155,7 +155,7 @@ export async function proxyResponses(
     const admitted = await db.tx(async tx => {
       const r = correlation!.run;
       const root = await tx.one("SELECT r.run_id FROM bot_runs r JOIN automation_rounds ar ON ar.run_id=r.run_id WHERE r.automation_id=$1 AND ar.status='active'", [r.automation_id]);
-      if (!root || claims.src !== "device") return false;
+      if (!root || claims.src !== "cloud") return false;
       return !!await tx.one(`UPDATE bot_runs SET automation_calls=automation_calls+1
         WHERE run_id=$1 AND status='running' AND NOT cancel_requested AND automation_calls<$2 AND deadline_at>now() RETURNING run_id`, [root.run_id, s.automationModelCalls]);
     });
@@ -322,19 +322,4 @@ export async function complete(
       .join(""),
     usage: usageFrom(data),
   };
-}
-
-export async function proxySystemOne(config: { baseUrl: string; model: string; apiKey: string }, body: { state: unknown; questions: Record<string, unknown> }, signal: AbortSignal) {
-  const upstream = await fetch(config.baseUrl.endsWith("/v1/systemone") ? config.baseUrl : `${config.baseUrl}/v1/systemone`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${config.apiKey}` },
-    body: JSON.stringify({ model: config.model, state: body.state, questions: body.questions }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]),
-    redirect: "error",
-  }).catch(() => fail(502, "无法连接 JEV"));
-  if (!upstream.ok) {
-    await upstream.body?.cancel().catch(() => {});
-    fail(upstream.status === 429 ? 429 : 502, `JEV 返回错误（HTTP ${upstream.status}）`);
-  }
-  return upstream.json();
 }

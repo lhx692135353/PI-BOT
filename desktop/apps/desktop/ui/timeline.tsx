@@ -13,7 +13,7 @@ import { uniqueById } from './unique.js';
 import { UiView, ArtifactImage, type MediaHost } from '@pi-bot/a2ui/react';
 import '@pi-bot/a2ui/styles';
 import { bridge, call, errorText } from './bridge.js';
-import { ATTACHMENT_LIMIT_HINT, IMAGE_TYPES, imageSource, withinAttachmentLimit, type ChatImage } from '@pi-bot/agent/images';
+import { ATTACHMENT_LIMIT_HINT, IMAGE_TYPES, imageSource, withinAttachmentLimit, type ChatImage } from '@pi-bot/runtime-contracts';
 import { MessagePicture, readImages } from './images.js';
 import { readDrafts, stageDrafts, flushDrafts } from './drafts.js';
 import { Icon } from './icons.js';
@@ -171,6 +171,7 @@ function RelayMessage({ m, onOpenBot }: { m: Message & { from_bot: FromBot }; on
 export function ApprovalCard({ approval }: { approval: Approval }) {
   const login = approval.kind === 'browser_login';
   const browser = login || approval.kind === 'browser_access';
+  const desktop = approval.kind === 'desktop_access';
   const [busy, setBusy] = useState(false);
   const [decided, setDecided] = useState(false);
   const [error, setError] = useState('');
@@ -182,14 +183,14 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
   };
   return (
     <div className="approval">
-      <strong>{login ? '测试暂停，等待你登录' : browser ? '浏览器测试需要访问站点' : '想访问资料库以外的位置'}</strong>
+      <strong>{desktop ? '想操控电脑桌面（Computer Use）' : login ? '测试暂停，等待你登录' : browser ? '浏览器等待你完成操作或授权' : '想访问资料库以外的位置'}</strong>
       <code style={browser ? { whiteSpace: 'pre-wrap' } : undefined}>{approval.path}</code>
       <p>{approval.reason}</p>
-      <p className="small">{approval.scope ?? (browser ? '仅本次任务可访问以上站点' : '仅本次任务访问此路径。旧版执行端无法保存授权，请更新执行电脑客户端。')}</p>
+      <p className="small">{approval.scope ?? (browser ? '仅本次任务可操作此浏览器会话' : '仅本次任务访问此路径。旧版执行端无法保存授权，请更新执行电脑客户端。')}</p>
       {decided && <p role="status">已提交决定，正在同步…</p>}{error && <p className="error small">{error}</p>}
       <div className="row-end">
         <button className="ghost" disabled={busy || decided} onClick={() => decide('reject')}>{login ? '取消登录' : '拒绝'}</button>
-        <button className="primary" disabled={busy || decided} onClick={() => decide('approve')}>{login ? '返回 Bot 继续' : '仅本次允许'}</button>
+        <button className="primary" disabled={busy || decided} onClick={() => decide('approve')}>{browser ? '已完成，继续' : '仅本次允许'}</button>
         {!browser && <button className="ghost" disabled={busy || decided || !approval.can_remember} title={approval.can_remember ? '保存上述操作权限，可在设置中撤销' : '旧版或范围不明确的权限需要逐次确认'} onClick={() => decide('approve_always')}>一直允许</button>}
       </div>
     </div>

@@ -3,8 +3,6 @@ import { messageProvenance } from './devices.js';
 import { recordingMap } from "./meeting.js";
 import { uiHistorySummary } from './ui-context.js';
 import { endpointExperience, recordEndpointExperience } from './endpoint-experience.js';
-import { absoluteClientPath, isCliRuntime, type CliRuntime } from "./cli.js";
-import { cliRouteMaterial, closeCliSessions } from "./cli-sessions.js";
 import { messageAttachments, copyPublishedRunArtifacts } from "./reports.js";
 import { CONTEXT_DEFAULTS, toolDescriptor, internalTool, type AppError, type ModelCapabilities, ACTIVE_RUN_STATES } from "@pi-bot/runtime-contracts";
 import { replyAnswer, type ReplySegment } from "@pi-bot/agent";
@@ -44,10 +42,7 @@ export const botInput = z.object({
   persona: z.string().max(8000).default(""),
   model_id: z.string().uuid().nullable().optional(),
   execution_device_id: z.string().uuid().nullable().optional(),
-  runtime: z.enum(["pi", "cursor", "codex"]).optional(),
-  cli_profile: z.string().trim().min(1).max(500).optional(),
-  cli_directory: z.string().trim().min(1).max(2000).optional(),
-  cli_device_id: z.string().uuid().optional(),
+  runtime: z.literal("pi").optional(),
   avatar: avatarSchema.optional(),
   slug: z
     .string()
@@ -264,31 +259,12 @@ async function checkModel(tx: Tx, modelId: string | null | undefined) {
   const m = await tx.get("models", modelId);
   if (!m || !m.enabled) fail(422, "模型不可用");
 }
-function cliBinding(input: { runtime?: string; cli_profile?: string; cli_directory?: string }, deviceId?: string) {
-  const runtime = input.runtime ?? "pi";
-  if (runtime === "pi") return { runtime: "pi" as const, cli_profile: null, cli_directory: null, cli_device_id: null };
-  if (!deviceId) fail(422, "请在绑定了 Cursor 或 Codex 的电脑上创建");
-  const profile = input.cli_profile;
-  if (!profile) fail(422, "请选择 CLI profile");
-  const directory = absoluteClientPath(input.cli_directory ?? "");
-  if (!directory) fail(422, "请选择本机绝对路径目录");
-  if (runtime === "codex") {
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(profile!)) fail(422, "Codex profile 无效");
-  } else if (!absoluteClientPath(profile!)) fail(422, "请选择 Cursor 配置目录");
-  return { runtime: runtime as CliRuntime, cli_profile: profile!, cli_directory: directory, cli_device_id: deviceId };
-}
 export async function createBot(
   tx: Tx,
   userId: string,
   input: z.infer<typeof botInput>,
-  boundDeviceId?: string,
 ) {
   await checkModel(tx, input.model_id);
-  const cli = cliBinding(input, boundDeviceId ?? input.cli_device_id);
-  if (cli.cli_device_id) {
-    const device = await tx.one("SELECT 1 FROM devices WHERE device_id=$1 AND user_id=$2 AND revoked_at IS NULL", [cli.cli_device_id, userId]);
-    if (!device) fail(422, "绑定的电脑不存在");
-  }
   const id = randomUUID();
   const slug = await uniqueSlug(tx, userId, input.slug ?? slugBase(input.name));
   const bot = await tx.insert("bots", {
@@ -299,10 +275,10 @@ export async function createBot(
     persona: input.persona,
     model_id: input.model_id ?? null,
     execution_device_id: null,
-    runtime: cli.runtime,
-    cli_profile: cli.cli_profile,
-    cli_directory: cli.cli_directory,
-    cli_device_id: cli.cli_device_id,
+    runtime: "pi",
+    cli_profile: null,
+    cli_directory: null,
+    cli_device_id: null,
     avatar: input.avatar ?? avatarFor(id),
   });
   return bot;
@@ -316,29 +292,12 @@ export async function updateBot(
   const bot = await ownBot(tx, userId, botId, true);
   if (patch.model_id !== undefined) await checkModel(tx, patch.model_id);
   if (patch.runtime && patch.runtime !== (bot.runtime ?? "pi")) fail(422, "不能更换智能体运行时");
-  let cliProfile = bot.cli_profile as string | null;
-  let cliDirectory = bot.cli_directory as string | null;
-  if (isCliRuntime(bot.runtime)) {
-    if (patch.cli_profile) {
-      if (bot.runtime === "codex" && !/^[A-Za-z0-9_-]{1,64}$/.test(patch.cli_profile)) fail(422, "Codex profile 无效");
-      if (bot.runtime === "cursor" && !absoluteClientPath(patch.cli_profile)) fail(422, "请选择 Cursor 配置目录");
-      cliProfile = patch.cli_profile;
-    }
-    if (patch.cli_directory) {
-      const directory = absoluteClientPath(patch.cli_directory);
-      if (!directory) fail(422, "请选择本机绝对路径目录");
-      cliDirectory = directory;
-    }
-    if (cliProfile !== bot.cli_profile || cliDirectory !== bot.cli_directory) await closeCliSessions(tx, botId);
-  }
   // The library directory keeps its slug when a bot is renamed.
   return tx.update("bots", botId, {
     name: patch.name,
     persona: patch.persona,
     model_id: patch.model_id,
     execution_device_id: undefined,
-    cli_profile: isCliRuntime(bot.runtime) ? cliProfile : undefined,
-    cli_directory: isCliRuntime(bot.runtime) ? cliDirectory : undefined,
     avatar: patch.avatar,
     updated_at: new Date(),
   });
@@ -398,6 +357,7 @@ export async function postMessage(
 export interface NewRun {
   routing?:import("./targets.js").Routing;
   operationTarget?:string;
+  defaultTarget?:string | null;
   sourceClient?:string;
   sourceDeviceId?:string;
   userId: string;
@@ -418,24 +378,22 @@ export interface NewRun {
   /** Set when the incoming message was written by another bot rather than the user. */
   fromBotId?: string;
 }
-/** Appends the incoming message, an empty reply and a queued run; the caller has locked the bot and checked it is idle. */
+/** Appends the incoming message, an empty reply and a queued cloud run; the caller has locked the bot and checked it is idle. */
 export async function insertRun(tx: Tx, o: NewRun) {
   const runId = randomUUID(),
     userMessageId = randomUUID(),
     assistantMessageId = randomUUID();
-  const bot = await tx.get("bots", o.botId);
-  const cli = isCliRuntime(bot?.runtime);
-  if (cli && !bot.cli_device_id) fail(422, "CLI 智能体尚未绑定电脑");
-  let executor: "device" | "cloud" = (o.lane ?? "conversation") === "conversation" ? "cloud" : o.computer || o.targetDeviceId ? "device" : "cloud";
-  let deviceId = executor === "device" ? o.targetDeviceId ?? o.computer?.deviceId ?? null : null;
-  let operationTarget = o.operationTarget??((o.lane ?? "conversation") === "conversation" ? "cloud" : null);
-  if (cli) {
-    executor = "device";
-    deviceId = bot.cli_device_id;
-    operationTarget = `device:${bot.cli_device_id}`;
-  }
+  const executor = "cloud" as const;
+  const deviceId = (o.lane ?? "conversation") === "conversation" ? null : (o.targetDeviceId ?? o.computer?.deviceId ?? null);
+  const operationTarget = o.operationTarget ?? ((o.lane ?? "conversation") === "conversation" ? "cloud" : deviceId ? `device:${deviceId}` : null);
   const task=o.taskId?await tx.get("agent_tasks",o.taskId):null;
   const parent=task?await tx.get("bot_runs",task.parent_run_id):null;
+  const resolvedOperationTarget = operationTarget ?? parent?.operation_target ?? "cloud";
+  const defaultTarget = o.defaultTarget !== undefined
+    ? o.defaultTarget
+    : /^(device|remote):[0-9a-f-]{36}$/.test(resolvedOperationTarget)
+      ? resolvedOperationTarget
+      : null;
   const provenance = parent && !o.sourceClient && !o.sourceDeviceId
     ? (await tx.get("bot_messages",parent.user_message_id))?.provenance??{client:"unknown"}
     : await messageProvenance(tx,o.userId,o.sourceClient,o.sourceDeviceId);
@@ -446,7 +404,9 @@ export async function insertRun(tx: Tx, o: NewRun) {
     user_id: o.userId,
     request_id: o.requestId,
     routing:o.routing ?? (o.lane === "task" ? task?.routing : null),
-    operation_target:operationTarget??parent?.operation_target??"legacy",
+    operation_target:resolvedOperationTarget,
+    default_target:defaultTarget,
+    used_targets:defaultTarget ? [defaultTarget] : [],
     source_client:o.sourceClient??parent?.source_client??"legacy",
     source_device_id:o.sourceDeviceId??parent?.source_device_id??null,
     executor,
@@ -505,6 +465,9 @@ export interface RunContext {
   run_id: string;
   executor: "device" | "cloud";
   operation_target?:string;
+  default_target?: string | null;
+  nodes_enabled?: boolean;
+  node_capabilities?: string[];
   remote_capabilities?: string[];
   browser_test_origin?: string;
   browser_test_authorization?: "user" | "prompt";
@@ -529,22 +492,11 @@ export interface RunContext {
   automation_readonly?: boolean;
   deadline_at?: string;
   automation?: { id: string; kind: "review"; version: number; checkpoint_version: number; checkpoint: Record<string, unknown> };
-    search_enabled: boolean;
-    composio_enabled: boolean;
+  search_enabled: boolean;
+  composio_enabled: boolean;
   /** Whether the run may hand work to other bots through `ask_agent`. */
   agents_enabled: boolean;
   skills: SkillSummary[];
-  /** Present only for a Cursor or Codex bot. The desktop routes and spawns the CLI. */
-  cli?: {
-    runtime: CliRuntime;
-    profile: string;
-    directory: string;
-    persona: string;
-    /** Delegation and other task-lane runs always open a new CLI session. */
-    fresh: boolean;
-    recent: { role: "user" | "assistant"; text: string }[];
-    sessions: { id: string; engine_session_id: string; title: string; summary: string; last_user_text: string; updated_at: string }[];
-  };
 }
 /** Deepest delegation level that may still be created: user -> A -> B -> C. */
 export const MAX_DELEGATION_DEPTH = 2;
@@ -602,21 +554,17 @@ export function systemPrompt(
   if (bot.persona.trim()) parts.push(`你的人设与职责：\n${bot.persona.trim()}`);
   if (memory.trim()) parts.push(`你对之前对话的长期记忆（摘要）：\n${memory.trim()}`);
   parts.push(
-    typeof options.remote === "object" && options.remote.backend === "local"
-      ? `执行环境：本轮在服务端主机上工作（服务端运行在容器中时即容器内部环境），文件与 shell 工具直接操作这台主机。资料库是 ${options.remote.root}/${bot.slug}。你可以列出、读取、搜索、写入、修改资料库文件并执行命令。访问资料库以外的路径前必须先调用 request_outside_access。这个环境没有浏览器和桌面；需要图形界面时改到云端虚机或用户电脑。`
-      : options.remote
-      ? `执行环境：本轮在云端 Linux 虚机工作，文件与 shell 工具操作虚机。资料库是 ${typeof options.remote === "object" ? options.remote.root : "/home/pibot/workspaces"}/${bot.slug}。你可以列出、读取、搜索、写入、修改资料库文件并执行命令；环境提供浏览器和桌面时可以操作虚机界面。界面操作前读取当前状态，人工接管时停止界面操作。`
-      : executor === "device"
+    options.lane === "task"
       ? [
-          "执行环境：你在用户的电脑上工作。",
-          `你的资料库目录是 ~/pi-bot/${bot.slug}，也是当前工作目录；文件工具中的相对路径都位于资料库内，产出的文件请保存在这里。资料库内新建或修改的文件会自动同步一份到云端资料库；获批访问的资料库以外的本地文件只在本机处理，不会同步。`,
-          "你可以列出、读取、搜索、写入资料库文件并执行终端命令。访问资料库以外的路径前，必须先调用 request_outside_access 说明原因并等待用户批准。",
-          "不要执行破坏性或不可逆的系统操作；需要密码或交互登录时请让用户自行处理。",
+          "执行架构：你的大脑（Agent Harness）运行在云端，用户的客户端电脑（device:<id>）和云端电脑（remote:<id>）都是挂载给你的外设节点。",
+          `每台用户电脑上的默认资料库目录是 ~/pi-bot/${bot.slug}（Windows 为 %USERPROFILE%\\pi-bot\\${bot.slug}），云端电脑资料库是 ${typeof options.remote === "object" ? options.remote.root : "/home/pibot/workspaces"}/${bot.slug}。`,
+          "在后台任务中，你可以直接调用电脑节点工具读写搜索文件、通过 command_exec / command_poll 执行会话化终端命令（支持长任务后台轮询与断线续读）、使用 browser 操作浏览器（需要扫码或登录时调用 op='handoff'）、在授权后使用 desktop_screenshot / desktop_input 操作桌面键鼠（Computer Use）、用 coding_cli 调用本机 codex/cursor/claude 修改代码仓库，以及用 file_transfer 跨节点搬运文件。",
+          "访问资料库以外的路径前必须先调用 request_outside_access 申请对应电脑的具体路径权限并等待批准。不要执行破坏性系统操作。",
         ].join("\n")
       : [
-          "对话由云端统一处理，智能体没有绑定的电脑。",
-          "云端后台和用户电脑后台都能列出、读取、搜索、写入文件并执行命令。这些工作用 start_task 安排到后台，对话里只调度、不直接执行。",
-          "按用户明确意图、已知项目/资源归属（经验账本、记忆或对话上下文）或唯一在线电脑选择目标，并在开场回复中说明所用电脑；只有真正无法确定或存在多机歧义时才先询问。需要用户电脑上的文件或应用时用 execution=device；不依赖本机文件时用 execution=cloud。不要假装已经完成本地工作。",
+          "对话由云端统一 Agent Harness 处理，用户的客户端电脑和云端虚机均为按需调用的外设节点。",
+          "读写文件、执行命令、浏览器、桌面键鼠操控和调用本机 coding_cli 等执行工作均用 start_task 安排到后台，对话通道只负责接话、调度和整理回报。",
+          "按用户明确意图、已知项目/资源归属（经验账本、记忆或对话上下文）或唯一在线电脑选择目标，并在开场回复中说明所用电脑；跨多台电脑的任务可通过 resources 传入多个节点或在后台任务中按 target 跨机调用。",
         ].join("\n"),
   );
   if (options.lane === "conversation") parts.push([
@@ -745,31 +693,48 @@ export async function buildContext(
     text = `你收到来自智能体「${from.name}」的委托，它正在为用户处理一项任务：\n\n${text}\n\n请直接完成并给出自包含的结果，「${from.name}」会把它转述给用户。缺少必要信息而无法推进时，用 task_pause 保存进度，请委托方转达待确认问题。`;
   else   if (run.origin === "report")
     text = `这是你之前委托给「${from?.name ?? bot.name}」的任务的回报。把结果整理后告诉用户，保留已提供的用量数字。如果任务暂停，转达具体问题，等待用户答复后续接：\n\n${text}`;
-  const cli = isCliRuntime(bot.runtime) ? {
-    runtime: bot.runtime as CliRuntime,
-    profile: String(bot.cli_profile ?? ""),
-    directory: String(bot.cli_directory ?? ""),
-    persona: String(bot.persona ?? ""),
-    fresh: run.origin === "agent" || run.lane === "task",
-    ...(await cliRouteMaterial(tx, bot.bot_id, question.seq)),
-  } : undefined;
   const connector = await composioRow(tx);
   const composio_enabled = composioIsActive(connector) && !run.automation_readonly && run.origin !== "automation";
   if (composio_enabled) {
     new Vault(s.vaultFile, "composio").open(connector!.secret, "config");
     system += "\n第三方应用：用 composio_search 按用途查找动作和参数，未连接时用 composio_connect 把授权链接交给用户，用户完成后用 composio_execute 执行。不要猜测动作名或参数，也不要索取对方网站的密码。";
   }
+  const userDevices = await tx.rows("SELECT device_id FROM devices WHERE user_id=$1 AND revoked_at IS NULL", [run.user_id]);
+  const capSet = new Set<string>(Array.isArray(remoteEnv?.capabilities) ? remoteEnv.capabilities : []);
+  let anyOnlineDevice = false;
+  for (const d of userDevices) {
+    const live = options.hub ? options.hub.device(run.user_id, d.device_id) : undefined;
+    const snap = options.presence?.[d.device_id];
+    const online = options.hub ? !!live && !live.legacyProtocol : !!snap?.online;
+    if (online) {
+      anyOnlineDevice = true;
+      for (const c of (options.hub ? live?.capabilities : snap?.capabilities) ?? ["files", "shell"]) capSet.add(c);
+    }
+  }
+  if (s.remoteBackend !== "none") {
+    capSet.add("files");
+    capSet.add("shell");
+  }
+  const explicitPureCloud =
+    run.routing?.execution === "cloud" &&
+    !/^(device|remote):/.test(String(run.operation_target ?? ""));
+  const nodes_enabled =
+    run.lane === "task" &&
+    !explicitPureCloud &&
+    (anyOnlineDevice ||
+      s.remoteBackend !== "none" ||
+      /^(device|remote):/.test(String(run.operation_target ?? "")));
+  const node_capabilities = [...capSet];
+
   return {
     run_id: run.run_id,
     executor: run.executor,
-    operation_target:run.operation_target,
+    operation_target: run.operation_target,
+    default_target: run.default_target ?? null,
+    nodes_enabled,
+    node_capabilities,
     remote_capabilities: remoteEnv?.capabilities,
-    browser_test_origin: run.executor === "device" && run.lane === "task" && !cli && !run.automation_readonly
-      ? run.routing?.browser_test_origin : undefined,
-    browser_test_authorization: run.executor === "device" && run.lane === "task" && !cli && !run.automation_readonly
-      ? run.routing?.browser_test_authorization : undefined,
     browser_test_visible: run.routing?.browser_test_visible === true || undefined,
-    electron_test: run.executor === "device" && run.lane === "task" && !cli && !run.automation_readonly ? run.routing?.electron_test : undefined,
     pstack_enabled: run.routing?.pstack_enabled === true || undefined,
     coding: run.routing?.coding === true || undefined,
     bot: { id: bot.bot_id, name: bot.name, slug: bot.slug },
@@ -778,13 +743,13 @@ export async function buildContext(
       name: model.name,
       context_window: model.context_window,
       max_tokens: model.max_tokens,
-      capabilities:model.capabilities,
+      capabilities: model.capabilities,
     },
     instructions,
-    memory_context:memoryContext,
-    task_id:run.task_id??undefined,
-    checkpoint_version:automation?.checkpoint_version??taskRecord?.checkpoint_version??0,
-    observation_enabled:s.tracingEnabled,
+    memory_context: memoryContext,
+    task_id: run.task_id ?? undefined,
+    checkpoint_version: automation?.checkpoint_version ?? taskRecord?.checkpoint_version ?? 0,
+    observation_enabled: s.tracingEnabled,
     lane: run.lane ?? "conversation",
     system,
     history,
@@ -796,9 +761,8 @@ export async function buildContext(
     automation_readonly: run.automation_readonly,
     deadline_at: run.deadline_at ? new Date(run.deadline_at).toISOString() : undefined,
     automation: automation ? { id: automation.automation_id, kind: automation.kind, version: automation.version, checkpoint_version: automation.checkpoint_version, checkpoint: automation.checkpoint } : undefined,
-    agents_enabled: run.origin !== "automation" && !run.automation_readonly && depth<MAX_DELEGATION_DEPTH,
+    agents_enabled: run.origin !== "automation" && !run.automation_readonly && depth < MAX_DELEGATION_DEPTH,
     skills,
-    cli,
   };
 }
 export async function setContent(tx: Tx, run: Row, content: string) {
