@@ -184,6 +184,117 @@ export function nodeTools(
       }),
     ],
     [
+      "desktop_observe",
+      "获取目标电脑最新桌面画面与辅助功能元素列表（#1, #2...），仅在画面变化时刷新；优先于 desktop_screenshot 使用以降低延迟并精准定位元素",
+      Type.Object({
+        target: targetParam,
+        display: opt(Type.Integer({ minimum: 0, maximum: 16 })),
+        app: opt(str(200)),
+        limit: opt(Type.Integer({ minimum: 1, maximum: 200 })),
+        force: opt(Type.Boolean()),
+        max_long_side: opt(Type.Integer({ minimum: 320, maximum: 2560 })),
+      }),
+    ],
+    [
+      "desktop_find",
+      "按名称、值或角色在目标应用的辅助功能树中快速查找界面元素并返回 #N 引用与坐标",
+      Type.Object({
+        target: targetParam,
+        query: str(200),
+        role: opt(str(80)),
+        app: opt(str(200)),
+        limit: opt(Type.Integer({ minimum: 1, maximum: 30 })),
+      }),
+    ],
+    [
+      "desktop_act",
+      "执行实时桌面结构化操作：优先使用 press_ref / focus_ref / type_ref 操作 #N 元素，或使用 open / scroll / click / key / text；支持 utterance 直接匹配本地零延迟快捷指令。涉及发送、删除、支付或密码时需 confirmed=true",
+      Type.Object({
+        target: targetParam,
+        action: opt(
+          Type.Union(
+            [
+              "press_ref",
+              "focus_ref",
+              "type_ref",
+              "open",
+              "click",
+              "double_click",
+              "right_click",
+              "move",
+              "drag",
+              "scroll",
+              "key",
+              "text",
+            ].map((x) => Type.Literal(x)),
+          ),
+        ),
+        utterance: opt(str(200)),
+        mode: opt(
+          Type.Union(
+            ["companion", "guide", "background", "drive"].map((x) => Type.Literal(x)),
+          ),
+        ),
+        ref: opt(str(32)),
+        app: opt(str(200)),
+        x: opt(Type.Integer({ minimum: 0, maximum: 20_000 })),
+        y: opt(Type.Integer({ minimum: 0, maximum: 20_000 })),
+        x2: opt(Type.Integer({ minimum: 0, maximum: 20_000 })),
+        y2: opt(Type.Integer({ minimum: 0, maximum: 20_000 })),
+        button: opt(Type.Integer({ minimum: 1, maximum: 3 })),
+        key: opt(str(100)),
+        text: opt(Type.String({ maxLength: 20_000 })),
+        direction: opt(
+          Type.Union(["up", "down", "left", "right"].map((x) => Type.Literal(x))),
+        ),
+        steps: opt(Type.Integer({ minimum: 1, maximum: 50 })),
+        confirmed: opt(Type.Boolean()),
+        target_title: opt(str(200)),
+      }),
+    ],
+    [
+      "desktop_guide",
+      "在目标电脑屏幕上绘制透明教学标注（point / circle / arrow / highlight / clear），仅指引用户而不替用户点击",
+      Type.Object({
+        target: targetParam,
+        annotations: Type.Array(
+          Type.Object({
+            kind: Type.Union(
+              ["point", "circle", "arrow", "highlight", "clear"].map((x) => Type.Literal(x)),
+            ),
+            x: opt(Type.Number()),
+            y: opt(Type.Number()),
+            x2: opt(Type.Number()),
+            y2: opt(Type.Number()),
+            width: opt(Type.Number()),
+            height: opt(Type.Number()),
+            radius: opt(Type.Number()),
+            label: opt(str(120)),
+            ttl_ms: opt(Type.Integer({ minimum: 0, maximum: 30_000 })),
+          }),
+          { maxItems: 20 },
+        ),
+      }),
+    ],
+    [
+      "desktop_session",
+      "管理目标电脑的实时桌面会话（start / pause / resume / stop / set_mode / status），可切换 companion / guide / background / drive 四种模式",
+      Type.Object({
+        target: targetParam,
+        action: Type.Union(
+          ["start", "pause", "resume", "stop", "set_mode", "status"].map((x) => Type.Literal(x)),
+        ),
+        mode: opt(
+          Type.Union(
+            ["companion", "guide", "background", "drive"].map((x) => Type.Literal(x)),
+          ),
+        ),
+        app: opt(str(200)),
+        private_mode: opt(Type.Boolean()),
+        reason: opt(str(200)),
+      }),
+    ],
+    [
       "coding_cli",
       "调用目标电脑本机安装的编程智能体 CLI（codex / cursor / claude）在指定项目目录执行复杂代码阅读与修改任务；若目录在资料库外需先调用 request_outside_access 获取权限",
       Type.Object({
@@ -237,7 +348,17 @@ export function nodeTools(
   const hasFeature = (name: string) => {
     if (!caps) return true;
     if (name === "browser") return caps.includes("browser");
-    if (name === "desktop_screenshot" || name === "desktop_input") return caps.includes("desktop");
+    if (
+      name === "desktop_screenshot" ||
+      name === "desktop_input" ||
+      name === "desktop_observe" ||
+      name === "desktop_find" ||
+      name === "desktop_act" ||
+      name === "desktop_guide" ||
+      name === "desktop_session"
+    ) {
+      return caps.includes("desktop") || caps.includes("live-desktop-v1");
+    }
     if (name === "phone_adb") return caps.includes("phone");
     if (name === "coding_cli") return caps.some((c) => c.startsWith("coding-cli:"));
     return true;

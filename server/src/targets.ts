@@ -11,6 +11,7 @@ export const CAPABILITIES = [
   "session-shell-v1",
   "browser",
   "desktop",
+  "live-desktop-v1",
   "phone",
   "always-on-v1",
   "preflight-v1",

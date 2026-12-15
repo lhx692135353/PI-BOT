@@ -14,6 +14,7 @@ import type { NodeGateway } from './nodes/gateway.js';
 import { remoteRoutes } from './remote/routes.js';
 import type {RemoteService} from './remote/service.js';
 import { phoneRoutes } from './phone-routes.js';
+import { liveDesktopRoutes } from './live-desktop-routes.js';
 import { pushRoutes, type AndroidPushConfig } from './push.js';
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
@@ -235,6 +236,7 @@ export const routes: Route[] = [
   ...documentRoutes,
   {method:"GET",path:"/bots/:id/files/sources",auth:"actor",tag:"files",summary:"资料库的可选文件来源",tx:false,handler:fileSources},
   ...phoneRoutes,
+  ...liveDesktopRoutes,
   ...nodeRoutes,
   ...remoteRoutes,
   {method:"POST",path:"/agent/automations/effect",auth:"llm",tag:"agents",summary:"目标检查操作日志",internal:true,

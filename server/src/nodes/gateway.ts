@@ -107,6 +107,82 @@ export const nodeActionArgs: Record<string, z.ZodType> = {
     steps: z.number().int().min(1).max(50).optional(),
     direction: z.enum(["up", "down", "left", "right"]).optional(),
   }),
+  desktop_observe: z.object({
+    target: targetField,
+    display: z.number().int().min(0).max(16).optional(),
+    app: z.string().min(1).max(200).optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    force: z.boolean().optional(),
+    max_long_side: z.number().int().min(320).max(2560).optional(),
+  }),
+  desktop_find: z.object({
+    target: targetField,
+    query: z.string().min(1).max(200),
+    role: z.string().min(1).max(80).optional(),
+    app: z.string().min(1).max(200).optional(),
+    limit: z.number().int().min(1).max(30).optional(),
+  }),
+  desktop_act: z.object({
+    target: targetField,
+    action: z
+      .enum([
+        "press_ref",
+        "focus_ref",
+        "type_ref",
+        "open",
+        "click",
+        "double_click",
+        "right_click",
+        "move",
+        "drag",
+        "scroll",
+        "key",
+        "text",
+      ])
+      .optional(),
+    utterance: z.string().min(1).max(200).optional(),
+    mode: z.enum(["companion", "guide", "background", "drive"]).optional(),
+    ref: z.string().min(1).max(32).optional(),
+    app: z.string().min(1).max(200).optional(),
+    x: z.number().int().min(0).max(20000).optional(),
+    y: z.number().int().min(0).max(20000).optional(),
+    x2: z.number().int().min(0).max(20000).optional(),
+    y2: z.number().int().min(0).max(20000).optional(),
+    button: z.number().int().min(1).max(3).optional(),
+    key: z.string().min(1).max(100).optional(),
+    text: z.string().max(20000).optional(),
+    direction: z.enum(["up", "down", "left", "right"]).optional(),
+    steps: z.number().int().min(1).max(50).optional(),
+    confirmed: z.boolean().optional(),
+    target_title: z.string().max(200).optional(),
+  }),
+  desktop_guide: z.object({
+    target: targetField,
+    annotations: z
+      .array(
+        z.object({
+          kind: z.enum(["point", "circle", "arrow", "highlight", "clear"]),
+          x: z.number().optional(),
+          y: z.number().optional(),
+          x2: z.number().optional(),
+          y2: z.number().optional(),
+          width: z.number().optional(),
+          height: z.number().optional(),
+          radius: z.number().optional(),
+          label: z.string().max(120).optional(),
+          ttl_ms: z.number().int().min(0).max(30000).optional(),
+        }),
+      )
+      .max(20),
+  }),
+  desktop_session: z.object({
+    target: targetField,
+    action: z.enum(["start", "pause", "resume", "stop", "set_mode", "status"]),
+    mode: z.enum(["companion", "guide", "background", "drive"]).optional(),
+    app: z.string().min(1).max(200).optional(),
+    private_mode: z.boolean().optional(),
+    reason: z.string().max(200).optional(),
+  }),
   browser: z.object({
     target: targetField,
     op: z.enum([
@@ -160,6 +236,9 @@ const READONLY_ACTIONS = new Set([
   "read_file",
   "search_files",
   "desktop_screenshot",
+  "desktop_observe",
+  "desktop_find",
+  "desktop_guide",
   "artifact",
   "validate_approval",
   "preflight",
@@ -168,6 +247,7 @@ const READONLY_ACTIONS = new Set([
 
 function isReadonlyCall(action: string, args: Record<string, any>) {
   if (READONLY_ACTIONS.has(action)) return true;
+  if (action === "desktop_session" && args.action === "status") return true;
   if (action === "command_poll" && !args.stdin && !args.kill) return true;
   if (action === "browser" && ["read", "tabs", "screenshot"].includes(args.op)) return true;
   return false;
@@ -178,7 +258,16 @@ function isMutatingCall(action: string, args: Record<string, any>) {
   return !isReadonlyCall(action, args);
 }
 
-const DEVICE_GUI_ACTIONS = new Set(["desktop_input", "desktop_screenshot", "browser"]);
+const DEVICE_GUI_ACTIONS = new Set([
+  "desktop_input",
+  "desktop_screenshot",
+  "desktop_observe",
+  "desktop_find",
+  "desktop_act",
+  "desktop_guide",
+  "desktop_session",
+  "browser",
+]);
 
 interface DeviceGuiState {
   guiRun?: string;
@@ -556,7 +645,12 @@ export class NodeGateway {
     else signal?.addEventListener("abort", onParentAbort, { once: true });
 
     if (gui && guiState) {
-      if (guiState.takeoverActive && (action === "desktop_input" || (action === "browser" && !isReadonlyCall(action, args)))) {
+      if (
+        guiState.takeoverActive &&
+        (action === "desktop_input" ||
+          action === "desktop_act" ||
+          (action === "browser" && !isReadonlyCall(action, args)))
+      ) {
         throw new RuntimeError({
           code: "desktop_takeover_active",
           scope: "device",
@@ -1023,7 +1117,7 @@ export class NodeGateway {
       } else if (action === "file_transfer") {
         result = await this.executeFileTransfer(run, bot, resolved, callId, args, signal);
       } else {
-        if (action === "desktop_input") {
+        if (action === "desktop_input" || action === "desktop_act") {
           await this.ensureDesktopApproval(run, resolved, signal);
         }
         const recordEffect =

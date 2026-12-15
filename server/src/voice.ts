@@ -78,6 +78,57 @@ const VOICE_TOOLS = [
     title: { type: "string" }, goal: { type: "string" }, authorization: { type: "string" },
     expected_version: { type: "number" },
   }, ["action"]),
+  fn("live_desktop_observe", "立刻观察用户指定或在线电脑的当前桌面画面与界面元素（#N）。用于实时看屏幕、确认位置或回答屏幕内容。", {
+    device_id: { type: "string", format: "uuid" },
+    app: { type: "string" },
+    force: { type: "boolean" },
+  }, []),
+  fn("live_desktop_act", "在已授权的实时桌面会话中立刻执行短操作（如滚动、打开应用、点击 #N 元素、输入文本）。长任务或多步复杂操作请改用 start_task。", {
+    device_id: { type: "string", format: "uuid" },
+    action: { type: "string", enum: ["press_ref", "focus_ref", "type_ref", "open", "click", "double_click", "right_click", "scroll", "key", "text"] },
+    utterance: { type: "string" },
+    mode: { type: "string", enum: ["companion", "guide", "background", "drive"] },
+    ref: { type: "string" },
+    app: { type: "string" },
+    x: { type: "number" },
+    y: { type: "number" },
+    key: { type: "string" },
+    text: { type: "string" },
+    direction: { type: "string", enum: ["up", "down", "left", "right"] },
+    steps: { type: "number" },
+    confirmed: { type: "boolean" },
+    target_title: { type: "string" },
+  }, []),
+  fn("live_desktop_guide", "教学模式：在电脑屏幕上画出箭头、高亮框、圆圈或指向标，告诉用户点哪里，但不替用户点击。", {
+    device_id: { type: "string", format: "uuid" },
+    annotations: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: ["point", "circle", "arrow", "highlight", "clear"] },
+          x: { type: "number" },
+          y: { type: "number" },
+          x2: { type: "number" },
+          y2: { type: "number" },
+          width: { type: "number" },
+          height: { type: "number" },
+          radius: { type: "number" },
+          label: { type: "string" },
+          ttl_ms: { type: "number" },
+        },
+        required: ["kind"],
+      },
+    },
+  }, ["annotations"]),
+  fn("live_desktop_session", "切换实时桌面模式（companion/guide/background/drive）或暂停/恢复/停止实时桌面会话。", {
+    device_id: { type: "string", format: "uuid" },
+    action: { type: "string", enum: ["start", "pause", "resume", "stop", "set_mode", "status"] },
+    mode: { type: "string", enum: ["companion", "guide", "background", "drive"] },
+    app: { type: "string" },
+    private_mode: { type: "boolean" },
+    reason: { type: "string" },
+  }, ["action"]),
 ];
 
 type Phase = "connecting" | "listening" | "speaking" | "thinking";
@@ -609,12 +660,54 @@ class VoiceSession {
         const managed = await this.db.tx((tx) => manageGoals(tx, this.userId, claims, parsed.data, undefined, this.s, this.hub));
         return JSON.stringify(managed);
       }
+      if (
+        tool.name === "live_desktop_observe" ||
+        tool.name === "live_desktop_act" ||
+        tool.name === "live_desktop_guide" ||
+        tool.name === "live_desktop_session"
+      ) {
+        const deviceId = typeof args.device_id === "string" ? args.device_id : this.call.sourceDeviceId;
+        const targetId = await this.resolveLiveDesktopDevice(deviceId);
+        const rpcMethod = `live_desktop.${tool.name.slice("live_desktop_".length)}`;
+        const { device_id: _omit, ...payload } = args;
+        const res = await this.hub.rpc(this.userId, rpcMethod, payload, 15_000, targetId);
+        if (tool.name === "live_desktop_observe" && res && typeof res === "object" && "image" in res) {
+          const { image: _img, ...summary } = res as Record<string, unknown>;
+          return JSON.stringify(summary);
+        }
+        return JSON.stringify(res);
+      }
       return JSON.stringify({ error: "没有这个操作" });
     } catch (error) {
       const detail = error instanceof HttpError && typeof error.detail === "string" ? error.detail : "操作失败";
       return JSON.stringify({ error: detail });
     }
   }
+  private async resolveLiveDesktopDevice(preferredId?: string): Promise<string> {
+    if (preferredId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(preferredId)) {
+        fail(422, "电脑标识无效");
+      }
+      const own = await this.db.tx((tx) =>
+        tx.one("SELECT device_id FROM devices WHERE device_id=$1 AND user_id=$2 AND revoked_at IS NULL", [
+          preferredId,
+          this.userId,
+        ]),
+      );
+      if (!own) fail(404, "指定的电脑不存在或已解绑");
+      return preferredId;
+    }
+    const status = await this.db.tx((tx) => deviceStatus(tx, this.hub, this.userId));
+    const online = (status.devices ?? []).find(
+      (d) => d.online && (d.capabilities?.includes("live-desktop-v1") || d.capabilities?.includes("desktop")),
+    );
+    if (!online) {
+      fail(409, "当前没有支持实时桌面的在线电脑，请先打开 Mac 客户端并授予权限");
+      throw new Error("unreachable");
+    }
+    return String(online.id);
+  }
+
   private async ack(taskId: string) {
     await this.db.tx((tx) => tx.rows("UPDATE agent_tasks SET delivered_at=now() WHERE task_id=$1 AND delivered_at IS NULL", [taskId]));
   }
