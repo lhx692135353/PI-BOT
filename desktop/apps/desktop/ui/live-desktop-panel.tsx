@@ -14,13 +14,18 @@ interface LiveDesktopSessionState {
 
 interface LiveDesktopStatusResponse {
   available: boolean;
+  inputAvailable?: boolean;
+  permissions?: {
+    screenRecording?: string;
+    accessibility?: string;
+  };
   screenRecording?: string;
   accessibility?: string;
   session?: LiveDesktopSessionState;
 }
 
 interface LiveDesktopObservation {
-  image?: string;
+  image?: string | { mime?: string; data: string };
   width?: number;
   height?: number;
   changed?: boolean;
@@ -73,7 +78,6 @@ export function LiveDesktopPanel({
       if (nextStatus.session?.mode) setMode(nextStatus.session.mode);
       const nextObs = await call<LiveDesktopObservation>('liveDesktopObserve', {
         deviceId,
-        includeElements: true,
         force: true,
       });
       setObservation(nextObs);
@@ -95,13 +99,14 @@ export function LiveDesktopPanel({
     setBusy(true);
     setError('');
     try {
-      const res = await call<{ session?: LiveDesktopSessionState }>('liveDesktopSession', {
+      const res = await call<LiveDesktopSessionState | { session?: LiveDesktopSessionState }>('liveDesktopSession', {
         deviceId,
         action: status?.session?.active ? 'set_mode' : 'start',
         mode: next,
       });
-      if (res.session) {
-        setStatus((prev) => ({ ...(prev ?? { available: true }), session: res.session }));
+      const nextSession = 'session' in res && res.session ? res.session : (res as LiveDesktopSessionState);
+      if (nextSession?.mode) {
+        setStatus((prev) => ({ ...(prev ?? { available: true }), session: nextSession }));
       }
     } catch (err) {
       setError(errorText(err));
@@ -116,13 +121,14 @@ export function LiveDesktopPanel({
     setBusy(true);
     setError('');
     try {
-      const res = await call<{ session?: LiveDesktopSessionState }>('liveDesktopSession', {
+      const res = await call<LiveDesktopSessionState | { session?: LiveDesktopSessionState }>('liveDesktopSession', {
         deviceId,
         action: paused ? 'resume' : 'pause',
         reason: paused ? undefined : '桌面面板一键暂停',
       });
-      if (res.session) {
-        setStatus((prev) => ({ ...(prev ?? { available: true }), session: res.session }));
+      const nextSession = 'session' in res && res.session ? res.session : (res as LiveDesktopSessionState);
+      if (nextSession?.mode) {
+        setStatus((prev) => ({ ...(prev ?? { available: true }), session: nextSession }));
       }
     } catch (err) {
       setError(errorText(err));
@@ -147,6 +153,14 @@ export function LiveDesktopPanel({
 
   const paused = status?.session?.paused === true;
   const activeModeMeta = MODES.find((item) => item.id === mode) ?? MODES[0];
+  const screenRecording = status?.permissions?.screenRecording ?? status?.screenRecording;
+  const accessibility = status?.permissions?.accessibility ?? status?.accessibility;
+  const previewSrc = useMemo(() => {
+    if (!observation?.image) return null;
+    if (typeof observation.image === 'string') return `data:image/png;base64,${observation.image}`;
+    if (observation.image.data) return `data:${observation.image.mime ?? 'image/png'};base64,${observation.image.data}`;
+    return null;
+  }, [observation]);
 
   return (
     <aside className="live-desktop-dock" aria-label="实时桌面助手">
@@ -178,8 +192,8 @@ export function LiveDesktopPanel({
 
             {status && (
               <div className="live-desktop-badges">
-                <span className="pill">录屏：{status.screenRecording === 'granted' ? '已授权' : '未授权'}</span>
-                <span className="pill">辅助功能：{status.accessibility === 'granted' ? '已授权' : '未授权'}</span>
+                <span className="pill">录屏：{screenRecording === 'granted' ? '已授权' : '未授权'}</span>
+                <span className="pill">辅助功能：{accessibility === 'granted' ? '已授权' : '未授权'}</span>
               </div>
             )}
 
@@ -213,8 +227,8 @@ export function LiveDesktopPanel({
             </div>
 
             <div className="live-desktop-preview">
-              {observation?.image ? (
-                <img src={`data:image/png;base64,${observation.image}`} alt="实时桌面预览" />
+              {previewSrc ? (
+                <img src={previewSrc} alt="实时桌面预览" />
               ) : (
                 <p className="muted small">点击「刷新画面」查看当前桌面</p>
               )}
