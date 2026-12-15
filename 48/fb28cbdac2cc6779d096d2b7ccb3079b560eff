@@ -1,0 +1,25 @@
+desktop/packages/protocol/src/index.ts
+  s_14ce67d7ff7b53::t_af1ffb458ef001 74,76
+desktop/apps/desktop/ui/live-desktop-panel.tsx
+  s_14ce67d7ff7b53::t_617c20fc132faa 230-231
+  s_14ce67d7ff7b53::t_df5a45d99930c9 195-196
+  s_14ce67d7ff7b53::t_d0b779b50fc13d 102,107-109,124,129-131
+  s_14ce67d7ff7b53::t_3e65ab5db59d8b 17-21,28
+  s_14ce67d7ff7b53::t_b77eb6f518f7d9 156-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "48fb28cbdac2cc6779d096d2b7ccb3079b560eff",
+  "prompts": {},
+  "sessions": {
+    "s_14ce67d7ff7b53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4442f106-9364-4e42-aedb-953711b1895f",
+        "model": "headless"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
