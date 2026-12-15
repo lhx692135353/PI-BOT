@@ -1,0 +1,58 @@
+desktop/native/LiveDesktop/.build/.buildSystem_debug
+  s_14ce67d7ff7b53::t_357a4bbba565db 1
+desktop/native/LiveDesktop/Tests/LiveDesktopCoreTests/LiveDesktopCoreTests.swift
+  s_14ce67d7ff7b53::t_0655c91f36b53d 1-52
+desktop/native/LiveDesktop/Sources/LiveDesktopCore/LiveDesktopCore.swift
+  s_14ce67d7ff7b53::t_ba9e6b7a8fc6b8 1-177,182-185,187-234
+  s_14ce67d7ff7b53::t_9f288cc3480f19 178-181,186
+desktop/native/LiveDesktop/.build/.buildSystem_release
+  s_14ce67d7ff7b53::t_357a4bbba565db 1
+desktop/native/LiveDesktop/Sources/LiveDesktopHelper/InputAndOverlay.swift
+  s_14ce67d7ff7b53::t_01976ce0c148b6 1-223
+desktop/native/LiveDesktop/Package.swift
+  s_14ce67d7ff7b53::t_2a2fcc9e2d3495 1-37
+desktop/scripts/build.mjs
+  s_14ce67d7ff7b53::t_1fcdb54ab16f8b 21-26
+desktop/scripts/pack-mac.mjs
+  s_14ce67d7ff7b53::t_ab49b59abed018 56
+desktop/scripts/prepare-runtime.mjs
+  s_14ce67d7ff7b53::t_e965cdb036ac6f 34
+desktop/native/LiveDesktop/.build/CACHEDIR.TAG
+  s_14ce67d7ff7b53::t_357a4bbba565db 1-4
+desktop/native/LiveDesktop/Sources/LiveDesktopHelper/main.swift
+  s_14ce67d7ff7b53::t_a1ac9568329e86 1-54,56-76,78-79,81,83-312
+  s_14ce67d7ff7b53::t_cea2c3b431202f 55
+  s_14ce67d7ff7b53::t_b47de94527b70a 77,80,82
+desktop/native/LiveDesktop/Sources/LiveDesktopHelper/ScreenCaptureService.swift
+  s_14ce67d7ff7b53::t_d8522787f5c783 1-140
+desktop/native/LiveDesktop/Sources/LiveDesktopHelper/AXElementService.swift
+  s_14ce67d7ff7b53::t_92b26f656f1fb1 1-235
+desktop/native/LiveDesktop/Sources/LiveDesktopHelper/ActionExecutor.swift
+  s_14ce67d7ff7b53::t_f7df9ba2718302 1-191
+desktop/native/LiveDesktop/.build/.lock
+  s_14ce67d7ff7b53::t_94424bf624731e 1
+desktop/native/LiveDesktop/.build/debug
+  s_14ce67d7ff7b53::t_505cc1573d4a16 1
+desktop/native/LiveDesktop/.build/manifest.pif
+  s_14ce67d7ff7b53::t_58d3b90adde0b3 1-1968
+desktop/native/LiveDesktop/.build/release
+  s_14ce67d7ff7b53::t_8656862997a22f 1
+desktop/native/LiveDesktop/.build/workspace-state.json
+  s_14ce67d7ff7b53::t_65671edb654550 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3a9b5853907581826de88d93cbf1039bd1096847",
+  "prompts": {},
+  "sessions": {
+    "s_14ce67d7ff7b53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4442f106-9364-4e42-aedb-953711b1895f",
+        "model": "headless"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
