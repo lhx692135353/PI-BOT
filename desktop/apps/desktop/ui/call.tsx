@@ -3,6 +3,7 @@ import { PiBot } from './bot-avatar.js';
 import type { Mood } from '@pi-bot/bot-face';
 import type { Bot } from '../../../packages/protocol/src/index.js';
 import { call, errorText } from './bridge.js';
+import { Icon } from './icons.js';
 
 const RATE = 16000;
 const GRACE_MS = 15000;
@@ -39,6 +40,7 @@ export const VoiceCall = forwardRef<VoiceHandle, Props>(function VoiceCall({ bot
   const [startedAt, setStartedAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState('');
+  const [muted, setMuted] = useState(false);
 
   useEffect(() => {
     const session = connectVoice({
@@ -46,7 +48,7 @@ export const VoiceCall = forwardRef<VoiceHandle, Props>(function VoiceCall({ bot
       serverUrl,
       onPhase: setPhase,
       onStarted: setStartedAt,
-      onMuted,
+      onMuted: (next) => { setMuted(next); onMuted(next); },
       onError: setError,
       onEnded,
     });
@@ -59,10 +61,21 @@ export const VoiceCall = forwardRef<VoiceHandle, Props>(function VoiceCall({ bot
 
   return (
     <div className="call-overlay" role="dialog" aria-label="语音通话">
-      <PiBot botId={bot.id} avatar={bot.avatar} mood={phase === 'speaking' ? 'working' : mood} size={180} followPointer />
-      <h2>{bot.name}</h2>
-      <p className="muted">{error || PHASE[phase] || '通话中'}</p>
-      <p className="call-clock">{startedAt ? clock(now - startedAt) : '00:00'}</p>
+      <div className="call-card">
+        <PiBot botId={bot.id} avatar={bot.avatar} mood={phase === 'speaking' ? 'working' : mood} size={148} followPointer />
+        <h2>{bot.name}</h2>
+        <p className="muted">{error || PHASE[phase] || '通话中'}</p>
+        <p className="call-clock">{startedAt ? clock(now - startedAt) : '00:00'}</p>
+        <div className="call-actions">
+          <button type="button" className={`ghost${muted ? ' selected' : ''}`} onClick={() => voiceControls.toggleMute()}>
+            <Icon name={muted ? 'micOff' : 'mic'} size={16} />
+            {muted ? '取消静音' : '静音'}
+          </button>
+          <button type="button" className="danger" onClick={() => voiceControls.hangup()}>
+            挂断
+          </button>
+        </div>
+      </div>
     </div>
   );
 });

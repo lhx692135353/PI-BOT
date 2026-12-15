@@ -538,6 +538,20 @@ export class Application {
         return this.cloud('DELETE', `/authorizations/${input.id}`);
       case 'authorizationLogs':
         return this.cloud('GET', '/authorizations/logs');
+      case 'liveDesktopStatus':
+        return this.cloud('POST', `/devices/${input.deviceId}/live-desktop/status`, {});
+      case 'liveDesktopObserve': {
+        const { deviceId, ...body } = input;
+        return this.cloud('POST', `/devices/${deviceId}/live-desktop/observe`, body);
+      }
+      case 'liveDesktopSession': {
+        const { deviceId, ...body } = input;
+        return this.cloud('POST', `/devices/${deviceId}/live-desktop/session`, body);
+      }
+      case 'liveDesktopAct': {
+        const { deviceId, ...body } = input;
+        return this.cloud('POST', `/devices/${deviceId}/live-desktop/act`, body);
+      }
     }
     throw new RuntimeError(httpErrorInfo(501, '未知方法', 'local-service'));
   }

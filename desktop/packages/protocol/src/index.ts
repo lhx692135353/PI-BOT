@@ -70,6 +70,10 @@ export const schemas = {
   authorizationLogs: z.object({}),
   cliProfiles: z.object({}).strict(),
   setTakeover: z.object({ active: z.boolean(), reason: z.string().max(200).optional() }).strict(),
+  liveDesktopStatus: z.object({ deviceId: id }).strict(),
+  liveDesktopObserve: z.object({ deviceId: id, app: z.string().max(200).optional(), includeElements: z.boolean().optional(), force: z.boolean().optional() }).strict(),
+  liveDesktopSession: z.object({ deviceId: id, action: z.enum(['start', 'pause', 'resume', 'stop', 'set_mode', 'status']), mode: z.enum(['companion', 'guide', 'background', 'drive']).optional(), reason: z.string().max(200).optional() }).strict(),
+  liveDesktopAct: z.object({ deviceId: id, action: z.string().max(40).optional(), utterance: z.string().max(500).optional(), ref: z.string().max(20).optional(), text: z.string().max(4000).optional(), direction: z.enum(['up', 'down', 'left', 'right']).optional(), amount: z.number().int().min(1).max(20).optional(), app: z.string().max(200).optional(), url: z.string().max(2000).optional(), confirmed: z.boolean().optional() }).strict(),
 } as const;
 export type Method = keyof typeof schemas;
 export function parseInput(method: Method, input: unknown) {

@@ -20,6 +20,8 @@ import { ThemeToggle } from './theme.js';
 import { getSkin, SkinPicker, syncSkinFromServer } from './skin.js';
 import { IronManIntro } from './ironman-intro.js';
 import { Icon } from './icons.js';
+import { VoiceCall, type VoiceHandle } from './call.js';
+import { LiveDesktopPanel } from './live-desktop-panel.js';
 import { onMeetingActivity, startMeetingCapture, stopMeetingCapture } from './meeting-audio.js';
 import './style.css';
 
@@ -274,6 +276,9 @@ function App() {
   const [introKey, setIntroKey] = useState<number | null>(() => (getSkin() === 'ironman' ? 1 : null));
   const finishIntro = useCallback(() => setIntroKey(null), []);
   const [phoneTarget, setPhoneTarget] = useState<{ botId: string | null; deviceId: string | null } | null>(null);
+  const [liveDesktopOpen, setLiveDesktopOpen] = useState(false);
+  const [voiceBotId, setVoiceBotId] = useState<string | null>(null);
+  const voiceRef = useRef<VoiceHandle | null>(null);
   const [now, setNow] = useState(Date.now());
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
@@ -423,7 +428,7 @@ function App() {
   const page = bot ? pages[bot.id] : undefined;
   const matchingBots = bots.filter(b => `${b.name} ${b.last_message?.preview ?? ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return (
-    <div className={`shell${phoneTarget ? ' with-phone' : ''}${inspector && bot ? ' with-inspector' : ''}`}>
+    <div className={`shell${phoneTarget || liveDesktopOpen ? ' with-phone' : ''}${inspector && bot ? ' with-inspector' : ''}`}>
       <aside className="sidebar">
         <div className="titlebar">
           <span className="brand">Pi Bot</span>
@@ -476,6 +481,32 @@ function App() {
                 </span>
               </button>
               {capturing && <button type="button" className="ghost" onClick={stopMeetingCapture}>结束收听</button>}
+              <button
+                type="button"
+                className={`ghost icon-button${voiceBotId === bot.id ? ' selected' : ''}`}
+                title={voiceBotId === bot.id ? '挂断语音通话' : '发起语音通话'}
+                aria-label={voiceBotId === bot.id ? '挂断语音通话' : '发起语音通话'}
+                disabled={!online || !account.serverUrl}
+                onClick={() => {
+                  if (voiceBotId === bot.id) {
+                    voiceRef.current?.hangup();
+                    setVoiceBotId(null);
+                  } else {
+                    setVoiceBotId(bot.id);
+                  }
+                }}
+              >
+                <Icon name="call" />
+              </button>
+              <button
+                type="button"
+                className={`ghost icon-button${liveDesktopOpen ? ' selected' : ''}`}
+                title={liveDesktopOpen ? '收起实时桌面助手' : '打开实时桌面助手'}
+                aria-label={liveDesktopOpen ? '收起实时桌面助手' : '打开实时桌面助手'}
+                onClick={() => setLiveDesktopOpen((open) => !open)}
+              >
+                <Icon name="desktop" />
+              </button>
               <button type="button" className="ghost icon-button" title="打开手机预览" aria-label="打开手机预览" onClick={() => setPhoneTarget({ botId: bot.id, deviceId: null })}><Icon name="phone" /></button>
               <button type="button" className={`ghost icon-button${inspector ? ' selected' : ''}`} title={inspector ? '收起资料面板' : '打开目标和资料库'} aria-label={inspector ? '收起资料面板' : '打开目标和资料库'} aria-expanded={inspector} onClick={() => setInspector(open => !open)}><Icon name="panel" /></button>
             </header>
@@ -535,6 +566,17 @@ function App() {
         </div>
       </>}
       {phoneTarget && <PhoneDock key={phoneAssociationKey(account.serverUrl, account.user?.id ?? null)} associationKey={phoneAssociationKey(account.serverUrl, account.user?.id ?? null)} botId={phoneTarget.botId ? bot?.id ?? phoneTarget.botId : null} pinnedDeviceId={phoneTarget.deviceId} devices={devices} executionDeviceId={null} onClose={() => setPhoneTarget(null)} />}
+      {liveDesktopOpen && !phoneTarget && <LiveDesktopPanel devices={devices} currentDeviceId={account.deviceId ?? null} onClose={() => setLiveDesktopOpen(false)} />}
+      {voiceBotId && bot && voiceBotId === bot.id && account.serverUrl && (
+        <VoiceCall
+          ref={voiceRef}
+          bot={bot}
+          mood={botMood(bot, activities[bot.id], now)}
+          serverUrl={account.serverUrl}
+          onMuted={() => {}}
+          onEnded={() => setVoiceBotId(null)}
+        />
+      )}
       {editor && <BotEditor bot={editor === 'new' ? undefined : editor} models={models} onClose={() => setEditor(null)} onSaved={b => { setEditor(null); setSelected(b.id); void loadBots(); }} />}
       {settings && <Settings state={account} cloud={cloud} onClose={() => setSettings(false)} onOpenPhone={device => { setSettings(false); setPhoneTarget({ botId: null, deviceId: device.id }); }} onPreviewIntro={() => { setSettings(false); setIntroKey(k => (k ?? 0) + 1); }} />}
       {introKey !== null && <IronManIntro key={introKey} onDone={finishIntro} />}

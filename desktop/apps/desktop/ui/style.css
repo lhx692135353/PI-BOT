@@ -469,3 +469,33 @@ button svg { flex-shrink: 0; }
   padding: 6px 14px; font-size: 12px; backdrop-filter: blur(8px);
 }
 .ironman-intro-skip:hover { background: #1a2840ee; }
+
+/* 语音通话浮层与实时桌面助手面板 */
+.call-overlay {
+  position: fixed; right: 20px; bottom: 20px; z-index: 40;
+}
+.call-card {
+  width: 260px; padding: 18px 16px; border-radius: 18px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow);
+  display: grid; justify-items: center; gap: 6px; text-align: center;
+}
+.call-card h2 { margin: 4px 0 0; font-size: 16px; }
+.call-clock { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+.call-actions { display: flex; gap: 8px; margin-top: 8px; width: 100%; }
+.call-actions button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+.shell > .live-desktop-dock { grid-column: 4; grid-row: 1; min-width: 0; min-height: 0; overflow: auto; border-left: 1px solid var(--line); background: var(--bg); }
+.live-desktop-panel { width: 100%; padding: 16px; display: grid; gap: 10px; align-content: start; }
+.live-desktop-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-desktop-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.live-desktop-actions { display: flex; gap: 8px; }
+.live-desktop-actions button { flex: 1; }
+.live-desktop-preview {
+  display: grid; place-items: center; min-height: 160px; padding: 8px;
+  border-radius: 12px; background: #141518; overflow: hidden;
+}
+.live-desktop-preview img { width: 100%; height: auto; border-radius: 6px; display: block; }
+.live-desktop-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 1060px) {
+  .shell > .live-desktop-dock { position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 100%); z-index: 6; box-shadow: var(--shadow); }
+}
