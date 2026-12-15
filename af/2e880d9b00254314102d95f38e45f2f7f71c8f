@@ -1,0 +1,29 @@
+packages/agent/src/nodes.ts
+  s_14ce67d7ff7b53::t_2915ef0e25e7d5 150,158
+desktop/tests/desktop-control.test.ts
+  s_14ce67d7ff7b53::t_c5533808ac726c 1-42
+desktop/packages/service/src/node-actions/desktop-control.ts
+  s_14ce67d7ff7b53::t_50263ca76a7866 232,236-240,251-252,265,277-282
+  s_14ce67d7ff7b53::t_7116e3f25337a3 123-140,146,153
+  s_14ce67d7ff7b53::t_7dd8cb3ad06612 197-199,207-208
+desktop/native/ComputerUse.swift
+  s_14ce67d7ff7b53::t_ebdf42cafb2c94 194-201
+  s_14ce67d7ff7b53::t_059094177dc728 250-251
+  s_14ce67d7ff7b53::t_4b8a0937469d63 42,52-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af2e880d9b00254314102d95f38e45f2f7f71c8f",
+  "prompts": {},
+  "sessions": {
+    "s_14ce67d7ff7b53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4442f106-9364-4e42-aedb-953711b1895f",
+        "model": "headless"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
