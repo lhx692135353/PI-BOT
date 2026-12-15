@@ -385,10 +385,14 @@ function ModelForm({ model, onClose, onSaved }: { model?: Model; onClose: () => 
         {known && (
           <label>
             语音模型
-            <select value={form.voice_model ?? ""} onChange={(e) => set({ voice_model: e.target.value || null })}>
-              <option value="">不开通语音</option>
-              {voice.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
-            </select>
+            {!manual ? (
+              <select value={form.voice_model ?? ""} onChange={(e) => set({ voice_model: e.target.value || null })}>
+                <option value="">不开通语音</option>
+                {voice.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
+              </select>
+            ) : (
+              <input value={form.voice_model ?? ""} onChange={(e) => set({ voice_model: e.target.value || null })} placeholder="留空则不开通，例如 grok-voice-latest" />
+            )}
           </label>
         )}
         {known && <p className="muted small">语音模型可以不选。不选则这个模型不能打电话。</p>}

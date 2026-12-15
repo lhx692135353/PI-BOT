@@ -83,6 +83,10 @@ export function applyConversationReasoning(
 
 export const TOKEN_PLAN_BASE = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1";
 export const BAILIAN_VOICE_MODEL = "qwen-audio-3.0-realtime-plus";
+export const XAI_VOICE_MODELS = ["grok-voice-latest"] as const;
+
+const VOICE_MODEL_ID = /grok-voice|(?:^|[-_])realtime(?:$|[-_])|omni-.+realtime|realtime-(?:plus|flash)/i;
+const NON_CHAT_MODEL_ID = /embed|rerank|tts|asr|whisper|image|imagine|video|wanx|cosyvoice|paraformer|sambert|translat/i;
 
 /** Token Plan has no model-list API. These are the text and realtime models on that plan. */
 
@@ -139,8 +143,14 @@ export function classifyModels(models: CatalogModel[]) {
   for (const model of models) {
     if (seen.has(model.id)) continue;
     seen.add(model.id);
-    if (model.capabilities?.voice === true) voice.push(model);
-    if (model.capabilities?.chat !== false) chat.push(model);
+    const explicitVoice = model.capabilities?.voice;
+    const explicitChat = model.capabilities?.chat;
+    const isVoice = explicitVoice === true || (explicitVoice === undefined && VOICE_MODEL_ID.test(model.id));
+    const isChat = explicitChat !== undefined
+      ? explicitChat !== false
+      : !isVoice && !NON_CHAT_MODEL_ID.test(model.id);
+    if (isVoice) voice.push(model);
+    if (isChat) chat.push(model);
   }
   return { chat, voice };
 }
@@ -152,7 +162,14 @@ export async function listCatalog(provider: "xai" | "bailian", key: string) {
       return null;
     });
     const all = await readJson("https://api.x.ai/v1/models", key);
-    return classifyModels([...parseCatalog(language), ...parseCatalog(all)]);
+    const parsed = [...parseCatalog(language), ...parseCatalog(all)];
+    const classified = classifyModels(parsed);
+    for (const id of XAI_VOICE_MODELS) {
+      if (!classified.voice.some((item) => item.id === id)) {
+        classified.voice.push({ id, context_window: null, max_tokens: null, capabilities: { chat: false, voice: true } });
+      }
+    }
+    return classified;
   }
   return classifyModels(tokenPlanCatalog.models.map(model => ({
     ...model,

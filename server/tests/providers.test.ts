@@ -63,6 +63,30 @@ test("token plan catalog is built in and voice uses qwen audio realtime", async 
   }
 });
 
+test("xai catalog classifies voice models without explicit capabilities and includes grok-voice-latest fallback", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.endsWith("/language-models")) {
+      return new Response(JSON.stringify({ models: [{ id: "grok-4.7", context_length: 256000, max_output_tokens: 32000 }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({
+      data: [
+        { id: "grok-4.7" },
+        { id: "grok-voice-3.0" },
+        { id: "grok-imagine-image" },
+      ],
+    }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const catalog = await listCatalog("xai", "xai-test-key");
+    assert.deepEqual(catalog.chat.map((model) => model.id), ["grok-4.7"]);
+    assert.deepEqual(catalog.voice.map((model) => model.id), ["grok-voice-3.0", "grok-voice-latest"]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("known Qwen chat defaults cover old rows without changing explicit capabilities or background requests", () => {
   const body = { input: "检查服务", max_output_tokens: 12000 };
   for (const id of ["qwen3.8-max", "qwen3.8-flash"]) {
