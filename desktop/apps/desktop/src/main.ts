@@ -148,7 +148,7 @@ async function startBundledService() {
     cwd: root,
     detached: false,
     windowsHide: true,
-    env: { ...process.env, PI_BOT_PARENT_LEASE: '1', PI_BOT_DESKTOP_EXECUTABLE: process.execPath, ...(process.platform === 'darwin' && app.isPackaged ? { PI_BOT_KEYCHAIN_HELPER: join(root, 'keychain'), PI_BOT_COMPUTER_USE_HELPER: join(root, 'computer-use') } : {}) },
+    env: { ...process.env, PI_BOT_PARENT_LEASE: '1', PI_BOT_DESKTOP_EXECUTABLE: process.execPath, ...(process.platform === 'darwin' && app.isPackaged ? { PI_BOT_KEYCHAIN_HELPER: join(root, 'keychain'), PI_BOT_COMPUTER_USE_HELPER: join(root, 'computer-use'), PI_BOT_LIVE_DESKTOP_HELPER: join(root, 'live-desktop') } : {}) },
     stdio: ['pipe', 'ignore', 'pipe'],
   });
   serviceProcess.stdin?.on('error', () => {});

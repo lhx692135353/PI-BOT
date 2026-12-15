@@ -8,6 +8,7 @@ import { changedSince, LibraryMirror, syncNote, type MirrorUploader } from './li
 import { NodeBrowserManager } from './node-actions/browser.js';
 import { detectCodingCliCapabilities, executeCodingCli, type CodingCliEngine } from './node-actions/coding-cli.js';
 import { DesktopController, type DesktopPermissions } from './node-actions/desktop-control.js';
+import { LiveDesktopManager } from './live-desktop/manager.js';
 import { SessionShellManager } from './node-actions/session-shell.js';
 import { isPhoneAdbCommand, PhoneAdb } from './phone.js';
 import { deviceResources } from './resource-lock.js';
@@ -60,6 +61,7 @@ export class NodeDaemon {
   readonly shell = new SessionShellManager();
   readonly browser: NodeBrowserManager;
   readonly desktop = new DesktopController();
+  readonly liveDesktop: LiveDesktopManager;
 
   private operations = new Map<string, OperationRecord>();
   private mirrors = new Map<string, LibraryMirror>();
@@ -72,6 +74,10 @@ export class NodeDaemon {
 
   constructor(private o: NodeDaemonOptions) {
     this.browser = new NodeBrowserManager(o.dataDir);
+    this.liveDesktop = new LiveDesktopManager({
+      desktop: this.desktop,
+      onEmergencyStop: (reason) => this.setTakeover(true, reason),
+    });
     this.pruneTimer = setInterval(() => this.pruneOperations(), 60_000);
     this.pruneTimer.unref();
   }
@@ -96,6 +102,9 @@ export class NodeDaemon {
     if (active) {
       for (const ctrl of this.activeGuiOps) ctrl.abort();
       this.activeGuiOps.clear();
+      this.liveDesktop.pause(reason ?? '已开启人工接管暂停');
+    } else if (this.liveDesktop.sessionState.paused) {
+      this.liveDesktop.configureSession({ action: 'resume' });
     }
     this.o.send({ type: 'node_takeover', active, reason });
     this.o.onGuiStateChange?.({ active: this.activeGuiOps.size > 0, takeover: this.takeover, reason });
@@ -110,7 +119,7 @@ export class NodeDaemon {
     features: string[];
     permissions?: DesktopPermissions;
   }> {
-    const desktopStatus = await this.desktop.status();
+    const desktopStatus = await this.liveDesktop.status();
     const features = new Set<string>([
       'always-on-v1',
       'files',
@@ -122,6 +131,7 @@ export class NodeDaemon {
     ]);
     if (this.browser.isAvailable()) features.add('browser');
     if (desktopStatus.available) features.add('desktop');
+    if (desktopStatus.available && desktopStatus.persistent) features.add('live-desktop-v1');
     return {
       type: 'node_hello',
       protocol: NODE_PROTOCOL_VERSION,
@@ -520,6 +530,62 @@ export class NodeDaemon {
       return this.desktop.screenshot(sandbox.root, Number(args.display) || 0);
     }
 
+    if (action === 'desktop_observe') {
+      return this.liveDesktop.observe(sandbox.root, {
+        display: args.display !== undefined ? Number(args.display) : 0,
+        app: typeof args.app === 'string' ? args.app : undefined,
+        limit: args.limit !== undefined ? Number(args.limit) : undefined,
+        force: Boolean(args.force),
+        max_long_side: args.max_long_side !== undefined ? Number(args.max_long_side) : undefined,
+      });
+    }
+
+    if (action === 'desktop_find') {
+      return this.liveDesktop.find({
+        query: String(args.query ?? ''),
+        role: typeof args.role === 'string' ? args.role : undefined,
+        app: typeof args.app === 'string' ? args.app : undefined,
+        limit: args.limit !== undefined ? Number(args.limit) : undefined,
+      });
+    }
+
+    if (action === 'desktop_guide') {
+      return this.liveDesktop.guide({
+        annotations: Array.isArray(args.annotations) ? args.annotations : [],
+      });
+    }
+
+    if (action === 'desktop_session') {
+      const sessionAction = String(args.action ?? 'status') as 'start' | 'pause' | 'resume' | 'stop' | 'set_mode' | 'status';
+      if (sessionAction === 'pause') {
+        this.setTakeover(true, typeof args.reason === 'string' ? args.reason : '远程暂停实时桌面');
+      } else if (sessionAction === 'resume' && this.takeover) {
+        this.setTakeover(false);
+      }
+      return this.liveDesktop.configureSession({
+        action: sessionAction,
+        mode: args.mode,
+        app: typeof args.app === 'string' ? args.app : undefined,
+        private_mode: typeof args.private_mode === 'boolean' ? args.private_mode : undefined,
+        reason: typeof args.reason === 'string' ? args.reason : undefined,
+      });
+    }
+
+    if (action === 'desktop_act') {
+      if (this.takeover) {
+        throw new RuntimeError({
+          code: 'desktop_takeover_active',
+          scope: 'device',
+          retryable: true,
+          outcome: 'not_started',
+          message: '用户已开启人工接管暂停，实时桌面操作已挂起',
+        });
+      }
+      return this.withGuiTracking(signal, () =>
+        deviceResources.run({ kind: 'input' }, signal, () => this.liveDesktop.act(args)),
+      );
+    }
+
     if (action === 'desktop_input') {
       if (this.takeover) {
         throw new RuntimeError({
@@ -584,6 +650,78 @@ export class NodeDaemon {
     }
   }
 
+  /** Direct Live Desktop RPCs (`live_desktop.*`) invoked by iOS / Voice / Cloud API. */
+  async handleLiveDesktopRpc(method: string, params: Record<string, any>): Promise<unknown> {
+    switch (method) {
+      case 'live_desktop.status':
+        return {
+          ...(await this.liveDesktop.status()),
+          takeover: this.takeover,
+          takeover_reason: this.takeoverReason,
+        };
+      case 'live_desktop.observe': {
+        const dir = join(this.o.dataDir, 'live-desktop-cache');
+        await mkdir(dir, { recursive: true });
+        return this.liveDesktop.observe(dir, {
+          display: params.display !== undefined ? Number(params.display) : 0,
+          app: typeof params.app === 'string' ? params.app : undefined,
+          limit: params.limit !== undefined ? Number(params.limit) : 80,
+          force: Boolean(params.force),
+          max_long_side: params.max_long_side !== undefined ? Number(params.max_long_side) : 1280,
+        });
+      }
+      case 'live_desktop.find':
+        return this.liveDesktop.find({
+          query: String(params.query ?? ''),
+          role: typeof params.role === 'string' ? params.role : undefined,
+          app: typeof params.app === 'string' ? params.app : undefined,
+          limit: params.limit !== undefined ? Number(params.limit) : 8,
+        });
+      case 'live_desktop.act': {
+        if (this.takeover) {
+          throw new RuntimeError({
+            code: 'desktop_takeover_active',
+            scope: 'device',
+            retryable: true,
+            outcome: 'not_started',
+            message: '用户已开启人工接管暂停，实时桌面操作已挂起',
+          });
+        }
+        const ctrl = new AbortController();
+        return this.withGuiTracking(ctrl.signal, () =>
+          deviceResources.run({ kind: 'input' }, ctrl.signal, () => this.liveDesktop.act(params)),
+        );
+      }
+      case 'live_desktop.guide':
+        return this.liveDesktop.guide({
+          annotations: Array.isArray(params.annotations) ? params.annotations : [],
+        });
+      case 'live_desktop.session': {
+        const action = String(params.action ?? 'status') as
+          | 'start'
+          | 'pause'
+          | 'resume'
+          | 'stop'
+          | 'set_mode'
+          | 'status';
+        if (action === 'pause') {
+          this.setTakeover(true, typeof params.reason === 'string' ? params.reason : '远程暂停实时桌面');
+        } else if (action === 'resume' && this.takeover) {
+          this.setTakeover(false);
+        }
+        return this.liveDesktop.configureSession({
+          action,
+          mode: params.mode,
+          app: typeof params.app === 'string' ? params.app : undefined,
+          private_mode: typeof params.private_mode === 'boolean' ? params.private_mode : undefined,
+          reason: typeof params.reason === 'string' ? params.reason : undefined,
+        });
+      }
+      default:
+        throw new RuntimeError(httpErrorInfo(501, `不支持的实时桌面请求：${method}`, 'device'));
+    }
+  }
+
   /** Legacy preview RPCs (`files.list`, `files.read`, `tasks.preflight`) used by `/bots/:id/files`. */
   async handlePreviewRpc(method: string, params: Record<string, unknown>): Promise<unknown> {
     if (method === 'tasks.preflight') {
@@ -616,6 +754,6 @@ export class NodeDaemon {
     clearInterval(this.pruneTimer);
     for (const ctrl of this.activeGuiOps) ctrl.abort();
     this.activeGuiOps.clear();
-    await Promise.all([this.shell.stopAll(), this.browser.closeAll()]);
+    await Promise.all([this.shell.stopAll(), this.browser.closeAll(), this.liveDesktop.close()]);
   }
 }

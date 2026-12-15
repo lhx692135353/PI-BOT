@@ -245,7 +245,9 @@ export class Application {
           const result =
             typeof m.method === 'string' && m.method.startsWith('phone.')
               ? await this.phone.call(m.method, p)
-              : await daemon.handlePreviewRpc(String(m.method), p);
+              : typeof m.method === 'string' && m.method.startsWith('live_desktop.')
+                ? await daemon.handleLiveDesktopRpc(m.method, p)
+                : await daemon.handlePreviewRpc(String(m.method), p);
           if (generation === this.connectionGeneration && socket === this.socket) {
             socket?.send({ type: 'rpc_result', id: m.id, ok: true, result });
           }
