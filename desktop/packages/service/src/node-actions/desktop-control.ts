@@ -120,19 +120,37 @@ function runPowerShellJson(script: string, timeoutMs = 15_000): Promise<any> {
   });
 }
 
+export interface DisplayTransform {
+  originX: number;
+  originY: number;
+  scaleX: number;
+  scaleY: number;
+}
+
+export function mapImagePoint(
+  x: number | undefined,
+  y: number | undefined,
+  transform: DisplayTransform,
+): { x: number | undefined; y: number | undefined } {
+  return {
+    x: x !== undefined ? Math.round(transform.originX + Number(x) * (transform.scaleX || 1)) : undefined,
+    y: y !== undefined ? Math.round(transform.originY + Number(y) * (transform.scaleY || 1)) : undefined,
+  };
+}
+
 /**
  * Cross-platform Desktop Screenshot & Mouse/Keyboard Control (Computer Use).
  * Respects OS permission boundaries (macOS Screen Recording & Accessibility, Linux X11/Wayland, Windows DPI).
  */
 export class DesktopController {
-  private lastScale = { scaleX: 1, scaleY: 1 };
+  private lastTransform: DisplayTransform = { originX: 0, originY: 0, scaleX: 1, scaleY: 1 };
 
   async status(): Promise<DesktopStatus> {
     if (process.platform === 'darwin') {
       try {
         const res = await invokeMacHelper({ op: 'status' }, 5000);
         return {
-          available: Boolean(res.available || macHelperPath()),
+          available: Boolean(res.available),
           inputAvailable: Boolean(res.inputAvailable),
           permissions: {
             screenRecording: res.screenRecording ?? 'not_determined',
@@ -176,7 +194,9 @@ export class DesktopController {
       const h = Number(info.height) || 1;
       const lw = Number(info.logicalWidth) || w;
       const lh = Number(info.logicalHeight) || h;
-      this.lastScale = { scaleX: lw / w, scaleY: lh / h };
+      const originX = Number(info.originX) || 0;
+      const originY = Number(info.originY) || 0;
+      this.lastTransform = { originX, originY, scaleX: lw / w, scaleY: lh / h };
       const bytes = await readFile(outPath);
       return {
         path: outPath,
@@ -184,6 +204,8 @@ export class DesktopController {
         height: h,
         logical_width: lw,
         logical_height: lh,
+        origin_x: originX,
+        origin_y: originY,
         image: { mime: 'image/png', data: bytes.toString('base64') },
       };
     }
@@ -207,11 +229,15 @@ export class DesktopController {
         $scaled = New-Object System.Drawing.Bitmap $bmp, $ow, $oh
         $scaled.Save('${escaped}', [System.Drawing.Imaging.ImageFormat]::Png)
         $scaled.Dispose(); $bmp.Dispose()
-        @{ width = $ow; height = $oh; logicalWidth = $b.Width; logicalHeight = $b.Height } | ConvertTo-Json -Compress
+        @{ width = $ow; height = $oh; logicalWidth = $b.Width; logicalHeight = $b.Height; originX = $b.X; originY = $b.Y } | ConvertTo-Json -Compress
       `);
       const w = Number(info.width) || 1;
       const h = Number(info.height) || 1;
-      this.lastScale = {
+      const originX = Number(info.originX) || 0;
+      const originY = Number(info.originY) || 0;
+      this.lastTransform = {
+        originX,
+        originY,
         scaleX: (Number(info.logicalWidth) || w) / w,
         scaleY: (Number(info.logicalHeight) || h) / h,
       };
@@ -222,6 +248,8 @@ export class DesktopController {
         height: h,
         logical_width: info.logicalWidth,
         logical_height: info.logicalHeight,
+        origin_x: originX,
+        origin_y: originY,
         image: { mime: 'image/png', data: bytes.toString('base64') },
       };
     }
@@ -234,7 +262,7 @@ export class DesktopController {
       } else {
         throw new Error('当前 Linux 环境未安装截屏组件（X11 需 scrot，Wayland 需 grim）');
       }
-      this.lastScale = { scaleX: 1, scaleY: 1 };
+      this.lastTransform = { originX: 0, originY: 0, scaleX: 1, scaleY: 1 };
       const bytes = await readFile(outPath);
       return {
         path: outPath,
@@ -246,12 +274,12 @@ export class DesktopController {
   }
 
   async input(args: Record<string, any>): Promise<Record<string, unknown>> {
-    const sx = this.lastScale.scaleX || 1;
-    const sy = this.lastScale.scaleY || 1;
-    const x = args.x !== undefined ? Math.round(Number(args.x) * sx) : undefined;
-    const y = args.y !== undefined ? Math.round(Number(args.y) * sy) : undefined;
-    const x2 = args.x2 !== undefined ? Math.round(Number(args.x2) * sx) : undefined;
-    const y2 = args.y2 !== undefined ? Math.round(Number(args.y2) * sy) : undefined;
+    const p1 = mapImagePoint(args.x, args.y, this.lastTransform);
+    const p2 = mapImagePoint(args.x2, args.y2, this.lastTransform);
+    const x = p1.x;
+    const y = p1.y;
+    const x2 = p2.x;
+    const y2 = p2.y;
 
     if (process.platform === 'darwin') {
       return invokeMacHelper({

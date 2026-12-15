@@ -147,7 +147,7 @@ export function nodeTools(
     ],
     [
       "desktop_screenshot",
-      "截取目标电脑当前桌面画面并返回缩放后的逻辑屏幕尺寸；执行 desktop_input 前或人工接管恢复后必须先截图确认坐标",
+      "截取目标电脑当前桌面画面并返回截图图像尺寸（width × height）与逻辑屏幕尺寸；执行 desktop_input 前或人工接管恢复后必须先截图确认坐标",
       Type.Object({
         target: targetParam,
         display: opt(Type.Integer({ minimum: 0, maximum: 16 })),
@@ -155,7 +155,7 @@ export function nodeTools(
     ],
     [
       "desktop_input",
-      "模拟鼠标和键盘操作目标电脑桌面（Computer Use）；坐标采用 desktop_screenshot 返回的逻辑屏幕坐标系。首次操控实体电脑需用户批准，人工接管暂停期间不可操作",
+      "模拟鼠标和键盘操作目标电脑桌面（Computer Use）；坐标采用 desktop_screenshot 返回的截图图像坐标系（0..width, 0..height），客户端会自动映射多显示器偏移与缩放。首次操控实体电脑需用户批准，人工接管暂停期间不可操作",
       Type.Object({
         target: targetParam,
         type: Type.Union(

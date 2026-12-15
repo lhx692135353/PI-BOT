@@ -39,6 +39,7 @@ func keyCode(for name: String) -> CGKeyCode? {
   case "tab": return 48
   case "space": return 49
   case "backspace", "delete": return 51
+  case "forwarddelete", "del": return 117
   case "escape", "esc": return 53
   case "left", "arrowleft": return 123
   case "right", "arrowright": return 124
@@ -48,6 +49,19 @@ func keyCode(for name: String) -> CGKeyCode? {
   case "end": return 119
   case "pageup": return 116
   case "pagedown": return 121
+  case "f1": return 122
+  case "f2": return 120
+  case "f3": return 99
+  case "f4": return 118
+  case "f5": return 96
+  case "f6": return 97
+  case "f7": return 98
+  case "f8": return 100
+  case "f9": return 101
+  case "f10": return 109
+  case "f11": return 103
+  case "f12": return 111
+  case "`", "~", "grave", "backquote": return 50
   case "a": return 0
   case "s": return 1
   case "d": return 2
@@ -177,8 +191,14 @@ do {
     let screens = screenList()
     let displayIndex = max(0, min((req.display ?? 0), max(0, screens.count - 1)))
     let screen = screens.isEmpty ? nil : screens[displayIndex]
-    let logicalW = Int(screen?.frame.width ?? 1440)
-    let logicalH = Int(screen?.frame.height ?? 900)
+    let mainFrame = screens.first?.frame
+    let frame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let mainHeight = Double(mainFrame?.height ?? frame.height)
+    let logicalW = Int(frame.width)
+    let logicalH = Int(frame.height)
+    let originX = Int(Double(frame.origin.x).rounded())
+    let bottomY = Double(frame.origin.y) + Double(frame.height)
+    let originY = Int((mainHeight - bottomY).rounded())
 
     let tmpPath = outPath + ".raw.png"
     let proc = Process()
@@ -227,6 +247,8 @@ do {
       "ok": true,
       "path": outPath,
       "display": displayIndex,
+      "originX": originX,
+      "originY": originY,
       "logicalWidth": logicalW,
       "logicalHeight": logicalH,
       "width": outW,
