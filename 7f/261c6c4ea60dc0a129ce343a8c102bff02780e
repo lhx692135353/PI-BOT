@@ -1,0 +1,36 @@
+desktop/tests/live-desktop.test.ts
+  s_14ce67d7ff7b53::t_5c9576954e19a1 1-105
+desktop/apps/desktop/src/main.ts
+  s_14ce67d7ff7b53::t_24aa613fc93b9c 151
+desktop/packages/service/src/live-desktop/manager.ts
+  s_14ce67d7ff7b53::t_f69c1201e2c038 1-363
+desktop/packages/service/src/live-desktop/native-bridge.ts
+  s_14ce67d7ff7b53::t_4642a1ae90a810 1-131
+desktop/packages/service/src/node-daemon.ts
+  s_14ce67d7ff7b53::t_1937be57d629df 11
+  s_14ce67d7ff7b53::t_40d81df09b9271 64,77-80
+  s_14ce67d7ff7b53::t_2bf7758cb7fbba 533-588
+  s_14ce67d7ff7b53::t_a42ee45647c60c 757
+  s_14ce67d7ff7b53::t_8606f3b285a6b4 105-107,122,134
+  s_14ce67d7ff7b53::t_85a547f93e9017 653-724
+desktop/packages/service/src/application.ts
+  s_14ce67d7ff7b53::t_ce37dec982064b 248-250
+desktop/packages/service/src/live-desktop/instant-commands.ts
+  s_14ce67d7ff7b53::t_ef9960d4e1eef8 1-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f261c6c4ea60dc0a129ce343a8c102bff02780e",
+  "prompts": {},
+  "sessions": {
+    "s_14ce67d7ff7b53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4442f106-9364-4e42-aedb-953711b1895f",
+        "model": "headless"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
