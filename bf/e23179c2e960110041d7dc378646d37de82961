@@ -1,0 +1,32 @@
+ios/PiBot/Conversation/LiveDesktopSheet.swift
+  s_14ce67d7ff7b53::t_9772e5bcedbd5f 1-260
+ios/PiBot/Conversation/ConversationView.swift
+  s_14ce67d7ff7b53::t_62b3a6943894e7 44-46
+  s_14ce67d7ff7b53::t_d7dfe66cfe5ce2 192-194
+  s_14ce67d7ff7b53::t_3ea1a685fa03e8 28
+ios/PiBotKit/Sources/PiBotKit/API.swift
+  s_14ce67d7ff7b53::t_87b8ae7e4cc207 243-258
+  s_14ce67d7ff7b53::t_4d81f46762394c 73-75
+ios/PiBotKit/Sources/PiBotKit/AppStore.swift
+  s_14ce67d7ff7b53::t_ad2a2e83f36942 383-398
+ios/PiBotKit/Sources/PiBotKit/LiveDesktopModels.swift
+  s_14ce67d7ff7b53::t_5a1abd974e1ac1 1-81
+ios/PiBotKit/Sources/PiBotKit/Models.swift
+  s_14ce67d7ff7b53::t_d824827a2315e4 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bfe23179c2e960110041d7dc378646d37de82961",
+  "prompts": {},
+  "sessions": {
+    "s_14ce67d7ff7b53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4442f106-9364-4e42-aedb-953711b1895f",
+        "model": "headless"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
