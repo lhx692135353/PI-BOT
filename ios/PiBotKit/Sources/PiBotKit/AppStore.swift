@@ -380,6 +380,22 @@ public final class AppStore {
 
     public func revokeAuthorization(_ id: String) async throws { try await authed { try await self.api.revokeAuthorization($0, token: $1, id: id) } }
 
+    public func liveDesktopStatus(deviceId: String) async throws -> LiveDesktopStatusResponse {
+        try await authed { try await self.api.liveDesktopStatus($0, token: $1, deviceId: deviceId) }
+    }
+
+    public func liveDesktopObserve(deviceId: String, force: Bool = false) async throws -> LiveDesktopObservation {
+        try await authed { try await self.api.liveDesktopObserve($0, token: $1, deviceId: deviceId, force: force) }
+    }
+
+    public func liveDesktopSession(deviceId: String, action: String, mode: LiveDesktopMode? = nil, reason: String? = nil) async throws -> LiveDesktopSessionState {
+        try await authed { try await self.api.liveDesktopSession($0, token: $1, deviceId: deviceId, action: action, mode: mode, reason: reason) }
+    }
+
+    public func liveDesktopAct(deviceId: String, utterance: String) async throws -> JSONValue {
+        try await authed { try await self.api.liveDesktopAct($0, token: $1, deviceId: deviceId, utterance: utterance) }
+    }
+
     public func fileSources(botId: String) async throws -> FileSources { try await authed { try await self.api.fileSources($0, token: $1, botId: botId) } }
 
     public func files(botId: String, path: String, target: String? = nil) async throws -> FileList {

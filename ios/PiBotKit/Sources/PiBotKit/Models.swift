@@ -68,7 +68,7 @@ public struct Device: Decodable, Hashable, Identifiable, Sendable {
         let features = Set(capabilities)
         let labels = [
             ("files", "文件"), ("shell", "终端"), ("session-shell-v1", "终端会话"),
-            ("browser", "浏览器"), ("desktop", "桌面操控"),
+            ("browser", "浏览器"), ("desktop", "桌面操控"), ("live-desktop-v1", "实时桌面"),
             ("coding-cli:codex", "Codex"), ("coding-cli:cursor", "Cursor"), ("coding-cli:claude", "Claude"),
             ("phone", "手机"),
         ]

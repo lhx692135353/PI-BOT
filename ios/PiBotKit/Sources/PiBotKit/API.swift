@@ -70,6 +70,9 @@ private struct PasswordBody: Encodable {
     enum CodingKeys: String, CodingKey { case oldPassword = "old_password", newPassword = "new_password" }
 }
 private struct EmptyBody: Encodable {}
+private struct LiveDesktopObserveBody: Encodable { let force: Bool }
+private struct LiveDesktopSessionBody: Encodable { let action: String; let mode: String?; let reason: String? }
+private struct LiveDesktopUtteranceBody: Encodable { let utterance: String }
 
 public final class PiBotAPI: @unchecked Sendable {
     private let session: URLSession
@@ -235,6 +238,22 @@ public final class PiBotAPI: @unchecked Sendable {
 
     public func revokeAuthorization(_ url: ServerURL, token: String, id: String) async throws {
         let _: JSONValue = try await call(url, "DELETE", "/authorizations/\(id)", token: token)
+    }
+
+    public func liveDesktopStatus(_ url: ServerURL, token: String, deviceId: String) async throws -> LiveDesktopStatusResponse {
+        try await call(url, "POST", "/devices/\(deviceId)/live-desktop/status", token: token, body: EmptyBody())
+    }
+
+    public func liveDesktopObserve(_ url: ServerURL, token: String, deviceId: String, force: Bool = false) async throws -> LiveDesktopObservation {
+        try await call(url, "POST", "/devices/\(deviceId)/live-desktop/observe", token: token, body: LiveDesktopObserveBody(force: force))
+    }
+
+    public func liveDesktopSession(_ url: ServerURL, token: String, deviceId: String, action: String, mode: LiveDesktopMode? = nil, reason: String? = nil) async throws -> LiveDesktopSessionState {
+        try await call(url, "POST", "/devices/\(deviceId)/live-desktop/session", token: token, body: LiveDesktopSessionBody(action: action, mode: mode?.rawValue, reason: reason))
+    }
+
+    public func liveDesktopAct(_ url: ServerURL, token: String, deviceId: String, utterance: String) async throws -> JSONValue {
+        try await call(url, "POST", "/devices/\(deviceId)/live-desktop/act", token: token, body: LiveDesktopUtteranceBody(utterance: utterance))
     }
 
     public func fileSources(_ url: ServerURL, token: String, botId: String) async throws -> FileSources {

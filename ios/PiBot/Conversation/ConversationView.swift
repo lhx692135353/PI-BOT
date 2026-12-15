@@ -25,6 +25,7 @@ struct ConversationView: View {
     @State private var followTail = false
     @State private var meetingMode: MeetingMode?
     @State private var capture = MeetingCapture.shared
+    @State private var showLiveDesktop = false
 
     var body: some View {
         Group {
@@ -39,6 +40,9 @@ struct ConversationView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+        .sheet(isPresented: $showLiveDesktop) {
+            LiveDesktopSheet(botId: botId)
         }
         .background(Palette.paper)
         .navigationBarTitleDisplayMode(.inline)
@@ -185,6 +189,9 @@ struct ConversationView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    Button("实时桌面助手", systemImage: "macwindow.and.cursorarrow") {
+                        showLiveDesktop = true
+                    }
                     Button("云端桌面与文件", systemImage: "desktopcomputer") {
                         Task {
                             do { openURL(try await store.remoteDesktop(botId: botId)) } catch { self.error = errorText(error) }
