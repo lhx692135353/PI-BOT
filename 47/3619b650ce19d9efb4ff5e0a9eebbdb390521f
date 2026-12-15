@@ -1,0 +1,36 @@
+desktop/apps/desktop/ui/icons.tsx
+  s_14ce67d7ff7b53::t_2561cba7f4275a 11-14
+desktop/apps/desktop/ui/call.tsx
+  s_14ce67d7ff7b53::t_8fb5af58265223 43,51,64-78
+  s_14ce67d7ff7b53::t_fef70c31794f0b 6
+desktop/packages/protocol/src/index.ts
+  s_14ce67d7ff7b53::t_416142300b5dda 73-76
+desktop/apps/desktop/ui/style.css
+  s_14ce67d7ff7b53::t_4414080ddc731b 472-501
+desktop/packages/service/src/application.ts
+  s_14ce67d7ff7b53::t_1923a5933a9514 541-554
+desktop/apps/desktop/ui/main.tsx
+  s_14ce67d7ff7b53::t_fe8784b2255b69 23-24
+  s_14ce67d7ff7b53::t_8cb3f264b992b3 279-281
+  s_14ce67d7ff7b53::t_2aecb0ffac24fc 431
+  s_14ce67d7ff7b53::t_ac5e4a3e8a270f 484-509
+  s_14ce67d7ff7b53::t_2a2015bd02ac14 569-579
+desktop/apps/desktop/ui/live-desktop-panel.tsx
+  s_14ce67d7ff7b53::t_1c92ddcc77af1c 1-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "473619b650ce19d9efb4ff5e0a9eebbdb390521f",
+  "prompts": {},
+  "sessions": {
+    "s_14ce67d7ff7b53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4442f106-9364-4e42-aedb-953711b1895f",
+        "model": "headless"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
