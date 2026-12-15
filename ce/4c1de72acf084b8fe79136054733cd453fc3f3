@@ -1,0 +1,43 @@
+packages/runtime-contracts/src/index.ts
+  s_14ce67d7ff7b53::t_b025c936349598 138-140,142
+  s_14ce67d7ff7b53::t_c241b8ed17380c 141
+server/src/routes.ts
+  s_14ce67d7ff7b53::t_3b964c7217f601 17
+  s_14ce67d7ff7b53::t_a11dafe7845023 239
+packages/agent/src/nodes.ts
+  s_14ce67d7ff7b53::t_bdea7233ab3dfd 186-296
+  s_14ce67d7ff7b53::t_e08af9878c858e 351-361
+server/src/nodes/gateway.ts
+  s_14ce67d7ff7b53::t_02c39e69c2a368 1120
+  s_14ce67d7ff7b53::t_17031e1e5fe27d 648-653
+  s_14ce67d7ff7b53::t_bb5f63f7727301 110-185
+  s_14ce67d7ff7b53::t_458f6bb837df53 239-241,250,261-270
+server/src/live-desktop-routes.ts
+  s_14ce67d7ff7b53::t_59e45b95abdb75 1-134
+server/src/targets.ts
+  s_14ce67d7ff7b53::t_553518768a4c74 14
+server/src/endpoint-experience.ts
+  s_14ce67d7ff7b53::t_bc446089c2618c 4
+server/src/voice.ts
+  s_14ce67d7ff7b53::t_1acbfd2d9e1eab 81-131
+  s_14ce67d7ff7b53::t_029adc3b1b90e4 663-679
+  s_14ce67d7ff7b53::t_1dfccb1bb03470 686-701,703,709-710
+  s_14ce67d7ff7b53::t_fc934501b89dcf 704-707
+  s_14ce67d7ff7b53::t_8d9eadfe0a3c87 702,708
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ce4c1de72acf084b8fe79136054733cd453fc3f3",
+  "prompts": {},
+  "sessions": {
+    "s_14ce67d7ff7b53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4442f106-9364-4e42-aedb-953711b1895f",
+        "model": "headless"
+      },
+      "human_author": "liuhx <liuhx20@lenovo.com>"
+    }
+  }
+}
