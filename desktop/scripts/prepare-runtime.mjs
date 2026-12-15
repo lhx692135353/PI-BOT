@@ -31,6 +31,7 @@ export function prepareRuntime(root, runtime) {
   if (process.platform === 'darwin') {
     cpSync(resolve(root, 'native/dist/keychain'), resolve(runtime, 'keychain'));
     cpSync(resolve(root, 'native/dist/computer-use'), resolve(runtime, 'computer-use'));
+    cpSync(resolve(root, 'native/dist/live-desktop'), resolve(runtime, 'live-desktop'));
   }
   writeFileSync(
     resolve(runtime, 'package.json'),

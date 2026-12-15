@@ -18,6 +18,12 @@ if (process.platform === 'darwin') {
     const result = spawnSync('xcrun', ['swiftc', '-O', src, '-o', out], { stdio: 'inherit' });
     if (result.status !== 0) process.exit(result.status ?? 1);
   }
+  const liveBuild = spawnSync('swift', ['build', '-c', 'release', '--package-path', 'native/LiveDesktop'], { stdio: 'inherit' });
+  if (liveBuild.status !== 0) process.exit(liveBuild.status ?? 1);
+  const liveBin = resolve('native/LiveDesktop/.build/release/live-desktop');
+  const liveOut = resolve('native/dist/live-desktop');
+  const cp = spawnSync('cp', [liveBin, liveOut], { stdio: 'inherit' });
+  if (cp.status !== 0) process.exit(cp.status ?? 1);
 }
 await Promise.all([
   bundle({ entryPoints: ['apps/desktop/src/main.ts'], outfile: 'apps/desktop/dist/main.cjs', bundle: true, platform: 'node', format: 'cjs', external: ['electron'], define: { __PI_BOT_BUILD__: JSON.stringify(buildInfo) }, sourcemap: true }),

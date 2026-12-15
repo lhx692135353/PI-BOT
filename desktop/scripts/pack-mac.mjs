@@ -53,6 +53,7 @@ await sign({
     resolve(app, 'Contents/Resources/runtime/bin/node'),
     resolve(app, 'Contents/Resources/runtime/keychain'),
     resolve(app, 'Contents/Resources/runtime/computer-use'),
+    resolve(app, 'Contents/Resources/runtime/live-desktop'),
   ],
   optionsForFile: () => ({ entitlements: jit, hardenedRuntime: true, timestamp: 'none' }),
 });
